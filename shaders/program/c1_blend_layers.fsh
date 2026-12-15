@@ -39,6 +39,10 @@ uniform sampler2D colortex11; // clouds history
 uniform sampler2D colortex12; // clouds data
 uniform sampler2D colortex13; // rendered translucent layer
 
+#ifdef VOXY
+uniform sampler2D colortex16; // Voxy water gbuffer data
+#endif
+
 uniform sampler2D depthtex0;
 uniform sampler2D depthtex1;
 
@@ -96,13 +100,13 @@ uniform float time_midnight;
 #define TEMPORAL_REPROJECTION
 
 #include "/include/fog/simple_fog.glsl"
-#include "/include/misc/distant_horizons.glsl"
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/utility/color.glsl"
 #include "/include/utility/encoding.glsl"
 #include "/include/utility/fast_math.glsl"
 #include "/include/utility/space_conversion.glsl"
 
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
 #include "/include/misc/distant_water.glsl"
 #endif
 
@@ -183,32 +187,32 @@ void main() {
 	vec3 fog_scattering    = smooth_filter(colortex7, uv).rgb;
 #endif
 
-	// Distant Horizons support
+	// LoD mod support (Distant Horizons / Voxy)
 
-#ifdef DISTANT_HORIZONS
-    float front_depth_dh   = texelFetch(dhDepthTex, texel, 0).x;
-    float back_depth_dh    = texelFetch(dhDepthTex1, texel, 0).x;
+#ifdef LOD_MOD_ACTIVE
+    float front_depth_lod = lod_mod_active() ? texelFetch(lod_depth_tex, texel, 0).x : 1.0;
+    float back_depth_lod  = lod_mod_active() ? texelFetch(lod_depth_tex_solid, texel, 0).x : 1.0;
 
-    bool front_is_dh_terrain = is_distant_horizons_terrain(front_depth, front_depth_dh);
-    bool back_is_dh_terrain = is_distant_horizons_terrain(back_depth, back_depth_dh);
+    bool front_is_lod_terrain = is_lod_terrain(front_depth, front_depth_lod);
+    bool back_is_lod_terrain = is_lod_terrain(back_depth, back_depth_lod);
 #else
-	#define front_depth_dh      front_depth
-	#define back_depth_dh       back_depth
-	#define front_is_dh_terrain false
-	#define back_is_dh_terrain  false
+	#define front_depth_lod      front_depth
+	#define back_depth_lod       back_depth
+	#define front_is_lod_terrain false
+	#define back_is_lod_terrain  false
 #endif
 
 	// Space conversions
 
 	front_depth += 0.38 * float(front_depth < hand_depth); // Hand lighting fix from Capt Tatsu
 
-	vec3 front_position_screen = vec3(uv, front_is_dh_terrain ? front_depth_dh : front_depth);
-	vec3 front_position_view   = screen_to_view_space(front_position_screen, true, front_is_dh_terrain);
+	vec3 front_position_screen = vec3(uv, front_is_lod_terrain ? front_depth_lod : front_depth);
+	vec3 front_position_view   = screen_to_view_space(front_position_screen, true, front_is_lod_terrain);
 	vec3 front_position_scene  = view_to_scene_space(front_position_view);
 	vec3 front_position_world  = front_position_scene + cameraPosition;
 
-	vec3 back_position_screen  = vec3(uv, back_is_dh_terrain ? back_depth_dh : back_depth);
-	vec3 back_position_view    = screen_to_view_space(back_position_screen, true, back_is_dh_terrain);
+	vec3 back_position_screen  = vec3(uv, back_is_lod_terrain ? back_depth_lod : back_depth);
+	vec3 back_position_view    = screen_to_view_space(back_position_screen, true, back_is_lod_terrain);
 
 	vec3 direction_world; float view_distance;
 	length_normalize(front_position_scene - gbufferModelViewInverse[3].xyz, direction_world, view_distance);
@@ -239,39 +243,80 @@ void main() {
 
 	fragment_color = fragment_color * (1.0 - translucent_color.a) + translucent_color.rgb;
 
-	// Draw Distant Horizons water
+	// Draw LoD water
+
+#if defined LOD_MOD_ACTIVE
+	if (front_depth_lod != back_depth_lod) {
+		// if there is a layer of LoD water behind the translucent layer, these
+		// will store the position of that layer
+		vec3 lod_position_screen = front_position_screen;
+		vec3 lod_position_view = front_position_view;
+		vec3 lod_position_world = front_position_world;
+
+		// detect whether LoD terrain may be behind the translucent layer
+		float z_mc = screen_to_view_space_depth(gbufferProjectionInverse, front_depth);
+		float z_lod = screen_to_view_space_depth(lod_projection_matrix_inverse, front_depth_lod);
+
+		const float error_margin = 1.0;
+		bool lod_behind_translucent = z_lod > z_mc + error_margin && back_depth == 1.0;
+
+		vec3 back_position_world = view_to_scene_space(back_position_view) + cameraPosition;
+
+		if (front_is_lod_terrain || lod_behind_translucent) {
+			if (lod_behind_translucent) {
+				lod_position_screen = vec3(uv, front_depth_lod);
+				lod_position_view = screen_to_view_space(lod_position_screen, true, true);
+				lod_position_world = view_to_scene_space(lod_position_view) + cameraPosition;
+			}
+
+			// Unpack gbuffer data
+
+#ifdef VOXY
+			vec4 gbuffer_data = texelFetch(colortex16, texel, 0);
+			bool is_water = min_of(gbuffer_data) > eps;
+#else
+			vec4 gbuffer_data = texelFetch(colortex1, texel, 0);
+#endif
+
+			mat4x2 data = mat4x2(
+				unpack_unorm_2x8(gbuffer_data.x),
+				unpack_unorm_2x8(gbuffer_data.y),
+				unpack_unorm_2x8(gbuffer_data.z),
+				unpack_unorm_2x8(gbuffer_data.w)
+			);
+
+			vec3 tint          = vec3(data[0], data[1].x);
+			vec3 flat_normal   = decode_unit_vector(data[2]);
+			vec2 light_levels  = data[3];
 
 #ifdef DISTANT_HORIZONS
-	if (front_depth_dh != back_depth_dh && front_depth == 1.0) {
-		// Unpack gbuffer data
+			uint material_mask = uint(255.0 * data[1].y);
+			bool is_water = material_mask == 1;
+#else
+			float water_alpha = data[1].y;
+#endif
 
-		vec4 gbuffer_data = texelFetch(colortex1, texel, 0);
+			if (is_water) { // Water
+				float lod_view_distance = length(cameraPosition - lod_position_world);
+				float lod_layer_distance = length(lod_position_world - back_position_world);
 
-		mat4x2 data = mat4x2(
-			unpack_unorm_2x8(gbuffer_data.x),
-			unpack_unorm_2x8(gbuffer_data.y),
-			unpack_unorm_2x8(gbuffer_data.z),
-			unpack_unorm_2x8(gbuffer_data.w)
-		);
+				draw_distant_water(
+					fragment_color,
+					lod_position_screen,
+					lod_position_view,
+					lod_position_world,
+					direction_world,
+					flat_normal,
+					tint,
+					light_levels,
+					lod_view_distance,
+					lod_layer_distance
+				);
+			}
 
-		vec3 tint          = vec3(data[0], data[1].x);
-		uint material_mask = uint(255.0 * data[1].y);
-		vec3 flat_normal   = decode_unit_vector(data[2]);
-		vec2 light_levels  = data[3];
-
-		if (material_mask == 1) { // Water
-			draw_distant_water(
-				fragment_color,
-				front_position_screen,
-				front_position_view,
-				front_position_world,
-				direction_world,
-				flat_normal,
-				tint,
-				light_levels,
-				view_distance,
-				layer_dist
-			);
+			back_position_world = lod_behind_translucent
+				? lod_position_world
+				: back_position_world;
 		}
 	}
 #endif
@@ -279,8 +324,8 @@ void main() {
 	// Blend clouds in front of translucents
 
 	bool is_translucent = front_depth != back_depth;
-#ifdef DISTANT_HORIZONS
-         is_translucent = is_translucent || front_depth_dh != back_depth_dh;
+#ifdef LOD_MOD_ACTIVE
+         is_translucent = is_translucent || front_depth_lod != back_depth_lod;
 #endif
 
 	if (is_translucent) {

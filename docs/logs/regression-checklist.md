@@ -41,5 +41,16 @@
 | D2 | 材质页选项可拖动 | 选项解析失败（`#define` 被写坏） |
 | D3 | 日志无 `Failed to create shader rendering pipeline` | 某个 program 编译失败 |
 
+## E. Voxy / LoD（t19）
+
+| # | 测试 | 版本 | 失效现象 |
+| --- | --- | --- | --- |
+| E1 | 标题界面 / 切换光影包后的标题背景 | t19 | 整片天空变白（`VOXY` 宏存在但没有 Voxy 渲染系统） |
+| E2 | 进入世界后查看 Voxy 远景地形 | t19 | 远景缺失；日志只有 `Shutting down render pipeline` 没有 `Creating Voxy render system` |
+| E3 | 日志搜索 `using pipeline` | t19 | 显示 `NormalRenderPipeline` 而不是 `IrisVoxyRenderPipeline`（Voxy 补丁未生效） |
+| E4 | 日志搜索 `Failed to compile shader patch` / `could not be found` | t19 | Voxy 补丁 shader 重复声明 uniform/sampler 或少 sampler |
+| E5 | 从 t18 或 1.4 切换到 t19 | t19 | Voxy 远景不出现；正常应自动重建 `Creating Voxy render system` |
+| E6 | 在 t19 内再次选择 t19 / 修改 t19 选项 | t19 | 选项重载后 Voxy 远景消失；用 Voxy **Reload** 键、`/voxy reload` 或重进世界应恢复 |
+
 > `#endif without #if` 是 Photon 自带噪声，所有版本都有，不致命。
 > `The call m_166612_ is not cancellable` 等价于“某个 shader 编译失败”（Oculus 1.8.0 的 Mixin 伪装了它）。

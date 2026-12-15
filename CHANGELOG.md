@@ -6,16 +6,75 @@ at `main` (last upstream push 2025-03-30), which is based on
 
 The raw diffs are kept in
 [`docs/t12-code-changes.patch`](docs/t12-code-changes.patch) (upstream `main` → `t12`),
-[`docs/t13-code-changes.patch`](docs/t13-code-changes.patch) (`t12` → `t13`) and
-[`docs/t16-code-changes.patch`](docs/t16-code-changes.patch) (`t13` → `t16`) and
-[`docs/t17-code-changes.patch`](docs/t17-code-changes.patch) (`t16` → `t17`) and
-[`docs/t18-code-changes.patch`](docs/t18-code-changes.patch) (`t17` → `t18`); they apply **in order**
+[`docs/t13-code-changes.patch`](docs/t13-code-changes.patch) (`t12` → `t13`),
+[`docs/t16-code-changes.patch`](docs/t16-code-changes.patch) (`t13` → `t16`),
+[`docs/t17-code-changes.patch`](docs/t17-code-changes.patch) (`t16` → `t17`),
+[`docs/t18-code-changes.patch`](docs/t18-code-changes.patch) (`t17` → `t18`) and
+[`docs/t19-code-changes.patch`](docs/t19-code-changes.patch) (`t18` → `t19`); they apply **in order**
 with `git apply -p1` (or `patch -p1`) from the repository root.
 
 Per-version development logs live in [`docs/logs/`](docs/logs/); the overview is
 [`docs/history-index.md`](docs/history-index.md).
 
 ---
+
+## t19 — 2026-12-15
+
+**38 shader files (25 modified, 13 new), +709 / −197 lines** on top of `t18`. Backports Photon 1.4's
+LoD-mod layer (Distant Horizons / Voxy) and fixes the problems found while testing it with
+Oculus 1.8.0 and Voxy 0.3.3.
+
+### Added
+
+* **Voxy support.** Voxy and Distant Horizons now share one `LOD_MOD_ACTIVE` abstraction ported
+  from Photon 1.4 (`include/misc/lod_mod_support.glsl`): DH's `dh*` projection/depth uniforms and
+  Voxy's `vx*` uniforms/depth textures (plus `lod_render_distance`) are mapped to the same `lod_*`
+  interface. When both mods are present, Voxy's DH emulation is cancelled by
+  `#undef DISTANT_HORIZONS`, matching 1.4.
+* **All LoD-aware passes** (`c0_vl`, `c1_blend_layers`, `c2_dof`, `c4_taa_exposure`, `d1_clouds`,
+  `d2_clouds_upscaling`, `d3_ao`, `d4_deferred_shading`, `gbuffers_all_translucent`, `dh_water`,
+  `world0/prepare`, and the fog / cloud-shadow / SSAO / GTAO / specular / raytracer /
+  space-conversion includes) now use `lod_*` instead of DH-only names.
+* **Voxy external shader programs.** `program/voxy.json`, `voxy_opaque.glsl` and
+  `voxy_translucent.glsl` (plus overworld / nether / end entries) were added. Voxy opaque writes
+  the gbuffer into `colortex1`; Voxy translucent writes water gbuffer data into the new
+  `colortex16` (RGBA16, Voxy only), which `c1_blend_layers` consumes for `draw_distant_water()`
+  just like DH's water path.
+
+### Fixed
+
+* **White sky when Voxy is installed but has no render system.** Voxy defines `VOXY` whenever its
+  config enables rendering — including the title screen and the gap after a shader-pack reload —
+  while `vxProj` is the identity matrix and the `vxDepthTex*` samplers are unbound. The LoD path
+  then treated every sky pixel as LoD terrain (depth 1.0 vs 0.0), produced a NaN combined-depth
+  buffer in `d2_clouds_upscaling`, and `d4_deferred_shading` missed its sky branch. A runtime
+  `lod_mod_active()` check (`abs(vxProj[2][3]) > 0.5`) now makes `is_lod_terrain()` false and all
+  vx depth reads fall back to 1.0 until Voxy really renders; the sky is normal on the title screen
+  and after reloads.
+* **Voxy external shader patch failed to compile.** Voxy appends the pack's `voxy_*.glsl` after its
+  own shader and injects a UBO/sampler layout generated from `program/voxy.json`; the old
+  `voxy_translucent.glsl` declared the same uniforms again. The duplicate block was removed,
+  `vx*` uniforms/samplers and `colortex6`/`colortex15` were added to `voxy.json`, and
+  `VOXY_PATCH_SOURCE` makes `lod_mod_support.glsl` skip the Voxy declarations inside the patch
+  source. `SHADOW`, `SHADOW_SSRT`, `COLORED_LIGHTS`, `SHADOW_COLOR`, `HANDHELD_LIGHTING` and
+  `SH_SKYLIGHT` are disabled inside the patch as in 1.4.
+* **Voxy LoD disappeared after switching from `t18` to `t19`.** Oculus only calls
+  `LevelRenderer.allChanged()` after rebuilding a pipeline when
+  `WorldRenderingSettings.isReloadRequired()` is true, and Voxy only rebuilds its renderer from
+  that `allChanged()` hook. Because `t18` and `t19` share `block.properties`, the switch left Voxy
+  shut down; switching from `1.4` worked because its block state IDs differ. `t19` maps the
+  never-rendered `minecraft:structure_void` into the existing water block ID group so its block
+  state ID map differs from `t18` (and the first t19 build), making Oculus call `allChanged()` on
+  the switch so Voxy recreates its renderer automatically.
+
+### Known limitation
+
+* Re-selecting / reloading `t19` itself (including changing its options) keeps the block state ID
+  map identical, so Oculus still skips `allChanged()`. Use Voxy's **Reload** key binding
+  (`key.voxy.reload`, unbound by default) or `/voxy reload`, or leave and re-enter the world. This
+  is a Voxy 0.3.3 / Oculus 1.8.0 lifecycle limitation, not shader code.
+
+`t19` keeps all `t18` and earlier fixes.
 
 ## t18 — 2026-11-18
 

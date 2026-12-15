@@ -161,7 +161,7 @@ uniform vec4 entityColor;
 #include "/include/lighting/diffuse_lighting.glsl"
 #include "/include/lighting/shadows.glsl"
 #include "/include/lighting/specular_lighting.glsl"
-#include "/include/misc/distant_horizons.glsl"
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/misc/material.glsl"
 #include "/include/misc/purkinje_shift.glsl"
 #include "/include/misc/water_normal.glsl"
@@ -380,11 +380,11 @@ void main() {
 
 	vec3 view_back_pos = screen_to_view_space(vec3(coord, depth1), true);
 
-#ifdef DISTANT_HORIZONS
-	float depth1_dh = texelFetch(dhDepthTex1, ivec2(gl_FragCoord.xy), 0).x;
+#ifdef LOD_MOD_ACTIVE
+	float depth1_lod = lod_mod_active() ? texelFetch(lod_depth_tex_solid, ivec2(gl_FragCoord.xy), 0).x : 1.0;
 
-	if (is_distant_horizons_terrain(depth1, depth1_dh)) {
-		view_back_pos = screen_to_view_space(vec3(coord, depth1_dh), true, true);
+	if (is_lod_terrain(depth1, depth1_lod)) {
+		view_back_pos = screen_to_view_space(vec3(coord, depth1_lod), true, true);
 	}
 #endif
 
@@ -441,7 +441,7 @@ void main() {
 		);
 
 	#ifdef WATER_WAVES
-		#ifdef DISTANT_HORIZONS
+		#ifdef LOD_MOD_ACTIVE
 			// Top surfaces must share one fixed tangent space between LoD water and regular
 			// water (the same approach as Photon 1.4). Deriving the tangent space from the
 			// vertex normal made neighbouring pixels disagree, so the water texture shimmered

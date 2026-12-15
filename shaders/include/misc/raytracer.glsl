@@ -33,7 +33,7 @@ bool raymarch_depth_buffer(
 	// Intersection loop
 
 	for (int i = 0; i < intersection_step_count; ++i, ray_pos += ray_step) {
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
 		if (ray_pos.z < 0.0) continue;
 #endif
 		if (clamp01(ray_pos) != ray_pos) return false;

@@ -49,10 +49,6 @@ uniform sampler2D shadowcolor0;
 #endif
 #endif
 
-#ifdef DISTANT_HORIZONS
-uniform sampler2D dhDepthTex;
-#endif
-
 #ifdef CLOUD_SHADOWS
 uniform sampler2D colortex8; // cloud shadow map
 #endif
@@ -66,10 +62,6 @@ uniform mat4 shadowModelView;
 uniform mat4 shadowModelViewInverse;
 uniform mat4 shadowProjection;
 uniform mat4 shadowProjectionInverse;
-
-#ifdef DISTANT_HORIZONS
-uniform int dhRenderDistance;
-#endif
 
 uniform vec3 cameraPosition;
 
@@ -135,17 +127,17 @@ void main() {
 	float depth1        = texelFetch(depthtex1, view_texel, 0).x;
 	vec4 gbuffer_data_0 = texelFetch(colortex1, view_texel, 0);
 
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
     mat4 projection_matrix, projection_matrix_inverse;
     bool is_dh_terrain;
-	float dh_depth = texelFetch(dhDepthTex, view_texel, 0).x;
+	float dh_depth = lod_mod_active() ? texelFetch(lod_depth_tex, view_texel, 0).x : 1.0;
 
-    if (depth0 == 1.0) {
+    if (depth0 == 1.0 && lod_mod_active()) {
         is_dh_terrain = true;
         depth0 = dh_depth;
         depth1 = dh_depth;
-        projection_matrix = dhProjection;
-        projection_matrix_inverse = dhProjectionInverse;
+        projection_matrix = lod_projection_matrix;
+        projection_matrix_inverse = lod_projection_matrix_inverse;
     } else {
         is_dh_terrain = false;
         projection_matrix = gbufferProjection;

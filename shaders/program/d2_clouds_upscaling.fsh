@@ -17,7 +17,7 @@ layout (location = 1) out vec2 clouds_data;
 
 /* RENDERTARGETS: 11,12 */
 
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
 layout (location = 2) out float combined_depth;
 
 /* RENDERTARGETS: 11,12,15 */
@@ -78,7 +78,7 @@ uniform bool world_age_changed_small;
 
 #define TEMPORAL_REPROJECTION
 
-#include "/include/misc/distant_horizons.glsl"
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/utility/bicubic.glsl"
 #include "/include/utility/checkerboard.glsl"
 #include "/include/utility/dithering.glsl"
@@ -178,12 +178,12 @@ vec4 current            = texelFetch(colortex9, src_texel, 0);
 	// --------------------------------
 
 
-#ifdef DISTANT_HORIZONS
-	// Check for DH terrain
-	float depth_dh = texelFetch(dhDepthTex, dst_texel, 0).x;
-	bool is_dh_terrain = is_distant_horizons_terrain(depth, depth_dh);
+#ifdef LOD_MOD_ACTIVE
+	// Check for LoD terrain
+	float depth_lod = lod_mod_active() ? texelFetch(lod_depth_tex_shading, dst_texel, 0).x : 1.0;
+	bool is_dh_terrain = is_lod_terrain(depth, depth_lod);
 	float depth_linear    = screen_to_view_space_depth(gbufferProjectionInverse, depth);
-	float depth_linear_dh = screen_to_view_space_depth(dhProjectionInverse, depth_dh);
+	float depth_linear_dh = screen_to_view_space_depth(lod_projection_matrix_inverse, depth_lod);
 
 	combined_depth = is_dh_terrain
 		? view_to_screen_space_depth(combined_projection_matrix, depth_linear_dh)

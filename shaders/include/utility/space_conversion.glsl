@@ -1,15 +1,7 @@
 #if !defined INCLUDE_UTILITY_SPACE_CONVERSION
 #define INCLUDE_UTILITY_SPACE_CONVERSION
 
-#ifdef DISTANT_HORIZONS
-uniform mat4 dhProjection;
-uniform mat4 dhProjectionInverse;
-uniform mat4 dhPreviousProjection;
-uniform mat4 dhPreviousProjectionInverse;
-
-uniform float dhNearPlane;
-uniform float dhFarPlane;
-#endif
+#include "/include/misc/lod_mod_support.glsl"
 
 // https://wiki.shaderlabs.org/wiki/Shader_tricks#Linearizing_depth
 float linearize_depth(float near, float far, float depth) {
@@ -75,9 +67,9 @@ vec3 view_to_screen_space(vec3 view_pos, bool handle_jitter) {
 }
 
 vec3 screen_to_view_space(vec3 screen_pos, bool handle_jitter, bool is_dh_terrain) {
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
     mat4 projection_matrix_inverse = is_dh_terrain
-        ? dhProjectionInverse
+        ? lod_projection_matrix_inverse
         : gbufferProjectionInverse;
 
     return screen_to_view_space(projection_matrix_inverse, screen_pos, handle_jitter);
@@ -87,9 +79,9 @@ vec3 screen_to_view_space(vec3 screen_pos, bool handle_jitter, bool is_dh_terrai
 }
 
 vec3 view_to_screen_space(vec3 view_pos, bool handle_jitter, bool is_dh_terrain) {
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
     mat4 projection_matrix = is_dh_terrain
-        ? dhProjection
+        ? lod_projection_matrix
         : gbufferProjection;
 
     return view_to_screen_space(projection_matrix, view_pos, handle_jitter);
@@ -125,9 +117,9 @@ mat3 get_tbn_matrix(vec3 normal) {
 
 #if defined TEMPORAL_REPROJECTION
 vec3 reproject_scene_space(vec3 scene_pos, bool hand, bool is_dh_terrain) {
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
     mat4 previous_projection_matrix = is_dh_terrain
-        ? dhPreviousProjection
+        ? lod_previous_projection_matrix
         : gbufferPreviousProjection;
 #else
     mat4 previous_projection_matrix = gbufferPreviousProjection;

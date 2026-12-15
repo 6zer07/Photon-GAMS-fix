@@ -2,7 +2,7 @@
 #define INCLUDE_LIGHTING_SPECULAR_LIGHTING
 
 #include "/include/lighting/bsdf.glsl"
-#include "/include/misc/distant_horizons.glsl"
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/misc/material.glsl"
 #include "/include/misc/raytracer.glsl"
 #include "/include/sky/projection.glsl"
@@ -185,8 +185,8 @@ vec3 trace_specular_ray(
 #ifdef ENVIRONMENT_REFLECTIONS
 	vec3 hit_pos;
 	bool hit = raymarch_depth_buffer(
-	#ifdef DISTANT_HORIZONS
-		combined_depth_buffer,
+	#ifdef LOD_MOD_ACTIVE
+		combined_depth_tex,
 	#else
 		depthtex1,
 	#endif
@@ -247,7 +247,7 @@ vec3 get_specular_reflections(
 	float alpha_squared = material.roughness * material.roughness;
 	float dither = r1(frameCounter, texelFetch(noisetex, ivec2(gl_FragCoord.xy) & 511, 0).b);
 
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
 	// Convert screen depth to combined depth
 	screen_pos = view_to_screen_space(combined_projection_matrix, view_pos, true);
 #endif

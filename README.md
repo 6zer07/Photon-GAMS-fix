@@ -1,6 +1,6 @@
 <br><br>
 
-<h1 align = "center">Photon GAMS — fixed (t16)</h1>
+<h1 align = "center">Photon GAMS — fixed (t19)</h1>
 
 <p align = "center">A gameplay-focused shader pack for Minecraft, community-fixed fork of
 <a href="https://github.com/OUdefie17/Photon-GAMS">OUdefie17/Photon-GAMS</a></p>
@@ -14,26 +14,76 @@ This repository is a **community-fixed fork**. It continues
 2025-03-30), which in turn is based on [sw-52/gluon](https://github.com/sw-52/gluon) and
 [sixthsurge/photon](https://github.com/sixthsurge/photon).
 
-This fork's `main` branch carries the **t16** fix set: **7 shader files** changed on top of `t12`.
+This fork's `main` branch carries the **t19** fix set: the **t18** fixes plus a backport of Photon
+1.4's LoD-mod (Distant Horizons / Voxy) layer. `t19` changes **38 shader files** on top of `t18`
+(25 modified, 13 new; +709 / −197 lines).
 
 | version | what | size |
 | --- | --- | --- |
 | `t13` | particle occlusion tolerance, emissive albedo, fire-entity mask, translucent opacity | 7 files, +29 / −11 |
 | `t16` | translucent surfaces fade into fog again; block-breaking overlay no longer bleeds onto the hand | 2 files, +13 / −4 |
-| `t18` | water no longer shimmers with Distant Horizons | 1 file, +7 / −1 |
 | `t17` | the translucency option now only affects entity textures | 2 files, +11 / −4 |
+| `t18` | water no longer shimmers with Distant Horizons | 1 file, +7 / −1 |
+| `t19` | Voxy LoD support backported from Photon 1.4, plus fixes found while testing it | 38 files, +709 / −197 |
 
-`t16` is the update **on top of the `t13` currently published on `main`**; both steps were verified by
-re-applying their patch. Everything outside `README.md`, `README.zh_CN.md`, `CHANGELOG.md`, the three
-`docs/t*-code-changes.patch` files and `docs/logs/` is **byte-identical to the tested `t16` build** — no
-other file was touched.
+The `shaders/` tree is the tested `t19` build. Everything outside `README.md`, `README.zh_CN.md`,
+`CHANGELOG.md`, the `docs/t*-code-changes.patch` files and `docs/logs/` is **byte-identical to the
+tested `t19` build** — no other file was touched.
 
 * Full per-file history: [CHANGELOG.md](CHANGELOG.md)
 * Development logs: [docs/logs/](docs/logs/) · overview: [docs/history-index.md](docs/history-index.md)
 * Raw unified diff against upstream `main`: [docs/t12-code-changes.patch](docs/t12-code-changes.patch)
 * `t13` on top of `t12`: [docs/t13-code-changes.patch](docs/t13-code-changes.patch)
-* `t16` on top of `t13` — **the update described here**: [docs/t16-code-changes.patch](docs/t16-code-changes.patch)
+* `t16` on top of `t13`: [docs/t16-code-changes.patch](docs/t16-code-changes.patch)
+* `t17` on top of `t16`: [docs/t17-code-changes.patch](docs/t17-code-changes.patch)
+* `t18` on top of `t17`: [docs/t18-code-changes.patch](docs/t18-code-changes.patch)
+* `t19` on top of `t18` — **the update described here**: [docs/t19-code-changes.patch](docs/t19-code-changes.patch)
 * 中文说明: [README.zh_CN.md](README.zh_CN.md)
+
+## What t19 adds (on top of t18)
+
+### Voxy support for the Photon 1.4 LoD-mod layer
+
+Voxy and Distant Horizons now share one `LOD_MOD_ACTIVE` abstraction ported from Photon 1.4:
+
+* new `include/misc/lod_mod_support.glsl` maps DH's `dh*` projection/depth uniforms and Voxy's
+  `vx*` uniforms/depth textures to the same `lod_*` interface; Voxy is detected by its `VOXY`
+  define, and Voxy's DH emulation is cancelled when both mods are present;
+* all existing DH paths (`c0_vl`, `c1_blend_layers`, `c2_dof`, `c4_taa_exposure`, `d1_clouds`,
+  `d2_clouds_upscaling`, `d3_ao`, `d4_deferred_shading`, `gbuffers_all_translucent`, `dh_water`,
+  and the fog / cloud-shadow / AO / specular / raytracer / space-conversion includes) now go
+  through `lod_*`;
+* new `colortex16` (VOXY only) carries Voxy water gbuffer data; `c1_blend_layers` reads it to draw
+  distant Voxy water through the same `draw_distant_water()` path as DH;
+* new Voxy programs: `program/voxy.json`, `voxy_opaque.glsl`, `voxy_translucent.glsl`, with
+  overworld / nether / end entries.
+
+### Fixes found while testing with Oculus 1.8.0 + Voxy 0.3.3
+
+* **No more white sky when Voxy has no active render system.** Voxy defines `VOXY` whenever
+  rendering is enabled in its config, even before its render system exists (title screen, or after
+  a shader-pack reload). `vxProj` is then the identity matrix and the `vxDepthTex*` samplers are
+  unbound, so sky pixels used to trigger the LoD path and turn the combined depth buffer into NaN.
+  A runtime `lod_mod_active()` check now makes `is_lod_terrain()` false and falls back to 1.0 for
+  all vx depth reads until Voxy is actually rendering.
+* **Voxy's external shader patch compiles.** Voxy appends `voxy_*.glsl` after its own shader and
+  injects a UBO/sampler layout generated from `program/voxy.json`; declaring those names again
+  caused patch compilation to fail and fall back to `NormalRenderPipeline`. The duplicate uniform
+  block was removed, `vx*` / `colortex6` / `colortex15` names were added to `voxy.json`, and
+  `VOXY_PATCH_SOURCE` makes `lod_mod_support.glsl` skip the Voxy declarations inside the patch.
+* **Voxy LoD no longer disappears after switching shader packs (except same-pack reload).**
+  Oculus only calls `LevelRenderer.allChanged()` after a pipeline rebuild when
+  `WorldRenderingSettings.isReloadRequired()` is true, and Voxy only rebuilds its renderer from
+  that `allChanged()` hook. Since `t18` and `t19` shared `block.properties`, switching `t18 -> t19`
+  left Voxy shut down. `t19` maps the never-rendered `minecraft:structure_void` to the existing
+  water block ID so its block-state map differs from `t18` (and the first t19 build); switching
+  from `t18` or `1.4` now makes Oculus rebuild the pipeline and Voxy recreate its renderer. A
+  same-pack reload of `t19` still cannot trigger it — use Voxy's **Reload** key binding
+  (`key.voxy.reload`), `/voxy reload`, or leave and re-enter the world.
+
+**Known limitation:** loading `t19` over itself (including changing its options) still needs the
+Voxy **Reload** key binding, `/voxy reload`, or a world rejoin, because Oculus does not call
+`allChanged()` when the shader pack's rendering settings are unchanged.
 
 ## What t18 fixes (on top of t17)
 

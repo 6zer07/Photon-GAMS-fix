@@ -1,5 +1,16 @@
 #include "/settings.glsl"
 
+// LoD mod detection
+
+#if defined DISTANT_HORIZONS || defined VOXY
+	#define LOD_MOD_ACTIVE
+#endif
+
+#if defined VOXY && defined DISTANT_HORIZONS
+	// Cancel Voxy DH emulation
+	#undef DISTANT_HORIZONS
+#endif
+
 #if MC_VERSION < 11700
 	#define gtexture tex
 #endif

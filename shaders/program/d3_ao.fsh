@@ -60,7 +60,7 @@ uniform bool world_age_changed;
 // ------------
 
 #define TEMPORAL_REPROJECTION
-#include "/include/misc/distant_horizons.glsl"
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/utility/bicubic.glsl"
 #include "/include/utility/dithering.glsl"
 #include "/include/utility/encoding.glsl"
@@ -84,7 +84,7 @@ void main() {
 
 	if (clamp(view_texel, ivec2(0), ivec2(view_res)) != view_texel) { return; }
 
-	float depth = texelFetch(combined_depth_buffer, view_texel, 0).x;
+	float depth = texelFetch(combined_depth_tex, view_texel, 0).x;
 
 #ifndef NORMAL_MAPPING
 	vec4 gbuffer_data = texelFetch(colortex1, view_texel, 0);
@@ -96,10 +96,10 @@ void main() {
 
     // Distant Horizons support
 
-#ifdef DISTANT_HORIZONS
+#ifdef LOD_MOD_ACTIVE
     float depth_mc = texelFetch(depthtex1, view_texel, 0).x;
-    float depth_dh = texelFetch(dhDepthTex, view_texel, 0).x;
-	bool is_dh_terrain = is_distant_horizons_terrain(depth_mc, depth_dh);
+    float depth_dh = lod_mod_active() ? texelFetch(lod_depth_tex_shading, view_texel, 0).x : 1.0;
+	bool is_dh_terrain = is_lod_terrain(depth_mc, depth_dh);
 #else
     const bool is_dh_terrain = false;
 #endif
@@ -119,7 +119,7 @@ void main() {
 #ifdef NORMAL_MAPPING
 	vec3 world_normal = decode_unit_vector(gbuffer_data.xy);
 
-	#ifdef DISTANT_HORIZONS
+	#ifdef LOD_MOD_ACTIVE
 	if (is_dh_terrain) {
 		vec4 gbuffer_data_0 = texelFetch(colortex1, view_texel, 0);
 		world_normal = decode_unit_vector(unpack_unorm_2x8(gbuffer_data_0.z));

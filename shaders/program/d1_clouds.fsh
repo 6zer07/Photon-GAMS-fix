@@ -106,18 +106,18 @@ uniform float biome_humidity;
 #include "/include/sky/clouds.glsl"
 #endif
 
-#include "/include/misc/distant_horizons.glsl"
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/utility/checkerboard.glsl"
 #include "/include/utility/random.glsl"
 #include "/include/utility/space_conversion.glsl"
 
 const int checkerboard_area = CLOUDS_TEMPORAL_UPSCALING * CLOUDS_TEMPORAL_UPSCALING;
 
-float depth_max_4x4(sampler2D depth_sampler) {
-	vec4 depth_samples_0 = textureGather(depth_sampler, uv * taau_render_scale + vec2( 2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
-	vec4 depth_samples_1 = textureGather(depth_sampler, uv * taau_render_scale + vec2(-2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
-	vec4 depth_samples_2 = textureGather(depth_sampler, uv * taau_render_scale + vec2( 2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
-	vec4 depth_samples_3 = textureGather(depth_sampler, uv * taau_render_scale + vec2(-2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
+float depth_max_4x4(sampler2D depth_sampler, float scale) {
+	vec4 depth_samples_0 = textureGather(depth_sampler, uv * scale + vec2( 2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
+	vec4 depth_samples_1 = textureGather(depth_sampler, uv * scale + vec2(-2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
+	vec4 depth_samples_2 = textureGather(depth_sampler, uv * scale + vec2( 2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
+	vec4 depth_samples_3 = textureGather(depth_sampler, uv * scale + vec2(-2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
 
 	return max(
 		max(max_of(depth_samples_0), max_of(depth_samples_1)),
@@ -136,18 +136,18 @@ void main() {
 	vec2 new_uv = vec2(checkerboard_pos) / vec2(view_res) * rcp(float(taau_render_scale));
 
 	// Get maximum depth from area covered by this fragment
-	float depth_max = depth_max_4x4(depthtex1);
+	float depth_max = depth_max_4x4(depthtex1, taau_render_scale);
 
 	vec3 screen_pos = vec3(new_uv, depth_max);
 	vec3 view_pos = screen_to_view_space(screen_pos, false);
 
-	// Distant Horizons support
-#ifdef DISTANT_HORIZONS
-	float depth_dh = depth_max_4x4(dhDepthTex);
-	bool is_dh_terrain = is_distant_horizons_terrain(depth_max, depth_dh);
+	// LoD mod support
+#ifdef LOD_MOD_ACTIVE
+	float depth_lod = lod_mod_active() ? depth_max_4x4(lod_depth_tex_shading, lod_depth_tex_scale) : 1.0;
+	bool is_dh_terrain = is_lod_terrain(depth_max, depth_lod);
 
 	if (is_dh_terrain) {
-		screen_pos = vec3(new_uv, depth_dh);
+		screen_pos = vec3(new_uv, depth_lod);
 		view_pos = screen_to_view_space(screen_pos, false, true);
 	}
 #else

@@ -1,12 +1,13 @@
 #if !defined INCLUDE_LIGHTING_CLOUD_SHADOWS
 #define INCLUDE_LIGHTING_CLOUD_SHADOWS
 
+#include "/include/misc/lod_mod_support.glsl"
 #include "/include/utility/bicubic.glsl"
 
 const ivec2 cloud_shadow_res = ivec2(CLOUD_SHADOW_RESOLUTION);
 
-#ifdef DISTANT_HORIZONS
-#define cloud_shadow_extent float(dhRenderDistance)
+#ifdef LOD_MOD_ACTIVE
+#define cloud_shadow_extent float(lod_render_distance)
 #else
 #define cloud_shadow_extent far
 #endif

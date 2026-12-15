@@ -1,6 +1,6 @@
 <br>
 
-<h1 align = "center">Photon GAMS — fixed (t16) · 中文说明</h1>
+<h1 align = "center">Photon GAMS — fixed (t19) · 中文说明</h1>
 
 <p align = "center">基于 <a href="https://github.com/OUdefie17/Photon-GAMS">OUdefie17/Photon-GAMS</a> 的社区修复分支</p>
 
@@ -10,25 +10,71 @@ English: [README.md](README.md)
 
 这是 **社区修复分支（fork）**。上游
 [OUdefie17/Photon-GAMS](https://github.com/OUdefie17/Photon-GAMS) 最后一次推送停留在
-**2025-03-30**，本分支在其基础上继续维护，`main` 分支携带 **t16** 修复集：在 **t12** 之上共改了
-**7 个着色器文件**。
+**2025-03-30**，本分支在其基础上继续维护，`main` 分支携带 **t19** 修复集：在 **t18** 的基础上
+移植了 Photon 1.4 的 LoD / Voxy 适配层；相对 `t18` 共改了 **38 个着色器文件**（25 个修改、
+13 个新增，+709 / −197 行）。
 
 | 版本 | 内容 | 规模 |
 | --- | --- | --- |
 | `t13` | 粒子遮挡判据、自发光不再替换 albedo、火焰实体判据、半透明不透明度语义 | 7 文件，+29 / −11 |
 | `t16` | 半透明表面重新融入雾气；破坏方块裂纹不再印到手臂上 | 2 文件，+13 / −4 |
-| `t18` | 开启 Distant Horizons 后水面不再抖动 | 1 文件，+7 / −1 |
 | `t17` | 半透明不透明度只影响实体的半透明贴图 | 2 文件，+11 / −4 |
+| `t18` | 开启 Distant Horizons 后水面不再抖动 | 1 文件，+7 / −1 |
+| `t19` | 移植 Photon 1.4 的 Voxy LoD 支持，并修复测试中发现的三个问题 | 38 文件，+709 / −197 |
 
-**`t16` 是相对 `main` 上当前发布的 `t13` 的更新**；两步都有补丁可复现。除 `README.md`、
-`README.zh_CN.md`、`CHANGELOG.md`、三个 `docs/t*-code-changes.patch` 与 `docs/logs/` 这些文档文件外，
-仓库内容与实测通过的光影包 **t16 逐字节一致**。
+`shaders/` 目录是实测通过的 `t19` 构建。除 `README.md`、`README.zh_CN.md`、`CHANGELOG.md`、
+`docs/t*-code-changes.patch` 与 `docs/logs/` 这些文档文件外，仓库内容与实测通过的光影包
+**t19 逐字节一致**。
 
 * 逐文件改动记录：[CHANGELOG.md](CHANGELOG.md)
 * 开发日志：[docs/logs/](docs/logs/) · 版本总览：[docs/history-index.md](docs/history-index.md)
 * 相对上游 `main` 的原始补丁：[docs/t12-code-changes.patch](docs/t12-code-changes.patch)
 * `t13` 相对 `t12`：[docs/t13-code-changes.patch](docs/t13-code-changes.patch)
-* `t16` 相对 `t13`（**就是本次更新**）：[docs/t16-code-changes.patch](docs/t16-code-changes.patch)
+* `t16` 相对 `t13`：[docs/t16-code-changes.patch](docs/t16-code-changes.patch)
+* `t17` 相对 `t16`：[docs/t17-code-changes.patch](docs/t17-code-changes.patch)
+* `t18` 相对 `t17`：[docs/t18-code-changes.patch](docs/t18-code-changes.patch)
+* `t19` 相对 `t18`（**就是本次更新**）：[docs/t19-code-changes.patch](docs/t19-code-changes.patch)
+
+## t19 改了什么（相对 t18）
+
+### 移植 Photon 1.4 的 LoD / Voxy 适配层
+
+Voxy 与 Distant Horizons 现在共用同一套 `LOD_MOD_ACTIVE` 抽象：
+
+* 新增 `include/misc/lod_mod_support.glsl`：把 DH 的 `dh*` 投影/深度 uniform 与 Voxy 的 `vx*`
+  uniform/深度纹理映射到同一组 `lod_*` 接口；Voxy 通过自身的 `VOXY` 宏检测，两者同时存在时
+  取消 Voxy 的 DH 模拟（与 1.4 一致）；
+* 所有原先只认 DH 的路径（`c0_vl`、`c1_blend_layers`、`c2_dof`、`c4_taa_exposure`、`d1_clouds`、
+  `d2_clouds_upscaling`、`d3_ao`、`d4_deferred_shading`、`gbuffers_all_translucent`、`dh_water`，
+  以及雾 / 云影 / AO / 高光 / 光线追踪 / 空间转换等 include）改为走 `lod_*`；
+* 新增 `colortex16`（仅 `VOXY`）保存 Voxy 水面 gbuffer；`c1_blend_layers` 读取它，用与 DH
+  相同的 `draw_distant_water()` 路径绘制远景水面；
+* 新增 Voxy 程序 `program/voxy.json`、`voxy_opaque.glsl`、`voxy_translucent.glsl`，以及
+  主世界 / 下界 / 末地的入口。
+
+### 测试中发现的三个问题
+
+* **没有 Voxy 渲染系统时天空不再变白。** Voxy 只要配置里开启渲染就会定义 `VOXY`（标题界面、
+  切换光影包后的空窗期也算）；此时 `vxProj` 是单位矩阵、`vxDepthTex*` 采样器未绑定，天空像素
+  会触发 LoD 分支并把合并深度缓冲算成 NaN。现在用运行时的 `lod_mod_active()` 判断，Voxy 真正
+  渲染前 `is_lod_terrain()` 返回 false，所有 vx 深度读取退回 1.0。
+* **Voxy 的外部补丁 shader 能正常编译。** Voxy 把 `voxy_*.glsl` 追加到它自己的 shader 后面，
+  并注入由 `program/voxy.json` 生成的 UBO/sampler 布局；之前补丁源码里手写的整段 uniform 与
+  注入的重复定义，会触发回退到 `NormalRenderPipeline`。现已删除重复声明，在 `voxy.json` 中
+  补充 `vx*` / `colortex6` / `colortex15`，并用 `VOXY_PATCH_SOURCE` 让
+  `lod_mod_support.glsl` 在补丁源码里跳过 Voxy 声明。
+* **切换光影包后 Voxy LoD 不再消失（同包重载除外）。** Oculus 只有在
+  `WorldRenderingSettings.isReloadRequired()` 为 true 时才会在重建管线后调用
+  `LevelRenderer.allChanged()`，而 Voxy 只在 `allChanged()` 钩子里重建渲染系统。`t18` 与
+  `t19` 原先共用 `block.properties`，所以从 `t18` 切到 `t19` 时 Voxy 一直处于关闭状态。
+  现在 `t19` 把不会被渲染的 `minecraft:structure_void` 加入现有水 ID 分组，使 block state
+  映射与 `t18`（以及第一版 t19）不同；从 `t18` 或 `1.4` 切到 `t19` 时会触发
+  `allChanged()`，Voxy 自动重建渲染系统。
+
+**已知限制：** 在 `t19` 上再次选择/重载 `t19`（包括修改 `t19` 的光影选项）时，Oculus 不会
+调用 `allChanged()`，需要按 Voxy 的 **Reload** 按键绑定（`key.voxy.reload`）、执行
+`/voxy reload`，或退出世界重进。这是 Voxy 0.3.3 / Oculus 1.8.0 的生命周期限制，不是
+shader 能修复的问题。
 
 ## t18 修了什么（相对 t17）
 

@@ -1,0 +1,1446 @@
+--- a/shaders/block.properties
++++ b/shaders/block.properties
+@@ -2,7 +2,7 @@
+ # Water
+ block.10001 = water \
+ aether:aether_portal \
+-spelunkery:spring_water
++spelunkery:spring_water minecraft:structure_void
+ 
+ # Waving plants (1 block) (Transparent + SSS)
+ block.10002 = grass short_grass fern seagrass nether_sprouts crimson_roots warped_roots wheat carrots potatoes beetroots poppy blue_orchid allium azure_bluet dandelion red_tulip orange_tulip white_tulip pink_tulip oxeye_daisy lilac rose_bush peony cornflower lily_of_the_valley wither_rose bamboo_sapling cherry_sapling oak_sapling spruce_sapling birch_sapling jungle_sapling acacia_sapling dark_oak_sapling sweet_berry_bush open_eyeblossom closed_eyeblossom \
+--- a/shaders/include/buffers.glsl
++++ b/shaders/include/buffers.glsl
+@@ -38,4 +38,11 @@
+ const vec4 colortex0ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+ const vec4 colortex3ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+ const vec4 colortex13ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
++
++#ifdef VOXY
++// Ty Cortex for the extra color textures!
++const int colortex16Format = RGBA16; // Voxy water gbuffer data
++const bool colortex16Clear = true;
++const vec4 colortex16ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
++#endif
+ */
+\ No newline at end of file
+--- a/shaders/include/fog/air_fog_vl.glsl
++++ b/shaders/include/fog/air_fog_vl.glsl
+@@ -7,6 +7,7 @@
+ #include "/include/utility/phase_functions.glsl"
+ #include "/include/utility/random.glsl"
+ #include "/include/utility/space_conversion.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ 
+ const uint  air_fog_min_step_count    = AIR_FOG_MIN_STEPS; // 25  8
+ const uint  air_fog_max_step_count    = AIR_FOG_MAX_STEPS; // 50  25
+@@ -98,8 +99,8 @@
+ 		distance_to_volume_end = world_dir.y < 0.0 ? distance_to_upper_plane : -1.0;
+ 	}
+ 
+-#ifdef DISTANT_HORIZONS
+-    float fog_end = float(dhRenderDistance);
++#ifdef LOD_MOD_ACTIVE
++    float fog_end = float(lod_render_distance);
+ #else
+     float fog_end = far;
+ #endif
+--- a/shaders/include/fog/simple_fog.glsl
++++ b/shaders/include/fog/simple_fog.glsl
+@@ -7,6 +7,7 @@
+ #include "/include/utility/color.glsl"
+ #include "/include/utility/fast_math.glsl"
+ #include "/include/utility/phase_functions.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ 
+ const float lava_fog_start   = 0.33;
+ const float lava_fog_density = 1.0;
+@@ -28,20 +29,16 @@
+ 
+ const float nether_bloomy_fog_density = 0.25 * nether_fog_density;
+ 
+-#ifdef DISTANT_HORIZONS
+-uniform int dhRenderDistance;
+-#endif
+-
+ float spherical_fog(float view_dist, float fog_start_distance, float fog_density) {
+ 	return exp2(-fog_density * max0(view_dist - fog_start_distance));
+ }
+ 
+ float border_fog(vec3 scene_pos, vec3 world_dir) {
+-#ifndef DISTANT_HORIZONS
++#ifndef LOD_MOD_ACTIVE
+ 	float fog = cubic_length(scene_pos.xz) / far;
+ 	      fog = exp2(-8.0 * pow8(fog));
+ #else
+-    float fog = length(scene_pos.xz) / float(dhRenderDistance);
++    float fog = length(scene_pos.xz) / float(lod_render_distance);
+           fog = exp2(-2.4 * sqr(fog));
+ #endif
+ 
+--- a/shaders/include/global.glsl
++++ b/shaders/include/global.glsl
+@@ -1,4 +1,15 @@
+ #include "/settings.glsl"
++
++// LoD mod detection
++
++#if defined DISTANT_HORIZONS || defined VOXY
++	#define LOD_MOD_ACTIVE
++#endif
++
++#if defined VOXY && defined DISTANT_HORIZONS
++	// Cancel Voxy DH emulation
++	#undef DISTANT_HORIZONS
++#endif
+ 
+ #if MC_VERSION < 11700
+ 	#define gtexture tex
+--- a/shaders/include/lighting/ao/gtao.glsl
++++ b/shaders/include/lighting/ao/gtao.glsl
+@@ -1,7 +1,7 @@
+ #if !defined INCLUDE_LIGHTING_AO_GTAO
+ #define INCLUDE_LIGHTING_AO_GTAO
+ 
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/fast_math.glsl" 
+ #include "/include/utility/space_conversion.glsl"
+ 
+@@ -30,7 +30,7 @@
+ 
+ 	for (int i = 0; i < GTAO_HORIZON_STEPS; ++i, ray_pos += ray_step) {
+         ivec2 texel = ivec2(clamp01(ray_pos) * view_res * taau_render_scale - 0.5);
+-		float depth = texelFetch(combined_depth_buffer, texel, 0).x;
++		float depth = texelFetch(combined_depth_tex, texel, 0).x;
+ 
+ 		if (depth == 1.0 || depth < hand_depth || depth == screen_pos.z) continue;
+ 
+@@ -64,7 +64,7 @@
+ 	float ao_radius = max(0.25 + 0.75 * smoothstep(0.0, 81.0, length_squared(view_pos)), 0.5);
+ 
+     // Increase AO radius for DH terrain (looks really good)
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     if (is_dh_terrain) {
+         ao_radius *= 3.0;
+     }
+--- a/shaders/include/lighting/ao/ssao.glsl
++++ b/shaders/include/lighting/ao/ssao.glsl
+@@ -51,7 +51,7 @@
+ 		);
+ 
+ 		ivec2 texel = ivec2(sample_uv * view_res * taau_render_scale + 0.5);
+-		float depth = texelFetch(combined_depth_buffer, texel, 0).x;
++		float depth = texelFetch(combined_depth_tex, texel, 0).x;
+ 
+ 		if (depth == 1.0 || depth < hand_depth || depth == position_screen.z) continue;
+ 
+--- a/shaders/include/lighting/cloud_shadows.glsl
++++ b/shaders/include/lighting/cloud_shadows.glsl
+@@ -1,12 +1,13 @@
+ #if !defined INCLUDE_LIGHTING_CLOUD_SHADOWS
+ #define INCLUDE_LIGHTING_CLOUD_SHADOWS
+ 
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/bicubic.glsl"
+ 
+ const ivec2 cloud_shadow_res = ivec2(CLOUD_SHADOW_RESOLUTION);
+ 
+-#ifdef DISTANT_HORIZONS
+-#define cloud_shadow_extent float(dhRenderDistance)
++#ifdef LOD_MOD_ACTIVE
++#define cloud_shadow_extent float(lod_render_distance)
+ #else
+ #define cloud_shadow_extent far
+ #endif
+--- a/shaders/include/lighting/specular_lighting.glsl
++++ b/shaders/include/lighting/specular_lighting.glsl
+@@ -2,7 +2,7 @@
+ #define INCLUDE_LIGHTING_SPECULAR_LIGHTING
+ 
+ #include "/include/lighting/bsdf.glsl"
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/misc/material.glsl"
+ #include "/include/misc/raytracer.glsl"
+ #include "/include/sky/projection.glsl"
+@@ -185,8 +185,8 @@
+ #ifdef ENVIRONMENT_REFLECTIONS
+ 	vec3 hit_pos;
+ 	bool hit = raymarch_depth_buffer(
+-	#ifdef DISTANT_HORIZONS
+-		combined_depth_buffer,
++	#ifdef LOD_MOD_ACTIVE
++		combined_depth_tex,
+ 	#else
+ 		depthtex1,
+ 	#endif
+@@ -247,7 +247,7 @@
+ 	float alpha_squared = material.roughness * material.roughness;
+ 	float dither = r1(frameCounter, texelFetch(noisetex, ivec2(gl_FragCoord.xy) & 511, 0).b);
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+ 	// Convert screen depth to combined depth
+ 	screen_pos = view_to_screen_space(combined_projection_matrix, view_pos, true);
+ #endif
+--- a/shaders/include/misc/distant_horizons.glsl
++++ b/shaders/include/misc/distant_horizons.glsl
+@@ -1,47 +1,17 @@
+-#if !defined INCLUDE_MISC_DISTANT_HORIZONS
+-#define INCLUDE_MISC_DISTANT_HORIZONS
+-
+-/*
+- * Utility include for Distant Horizons support
+- */
+-
+-#ifdef DISTANT_HORIZONS
+-uniform sampler2D dhDepthTex;
+-uniform sampler2D dhDepthTex1;
+-
+-// -------------------------
+-//   combined depth buffer 
+-// -------------------------
+-
+-uniform float combined_near;
+-uniform float combined_far;
+-
+-uniform sampler2D colortex15;
+-#define combined_depth_buffer colortex15
+-
+-uniform vec4 combined_projection_matrix_0;
+-uniform vec4 combined_projection_matrix_1;
+-uniform vec4 combined_projection_matrix_2;
+-uniform vec4 combined_projection_matrix_3;
+-#define combined_projection_matrix mat4(combined_projection_matrix_0, combined_projection_matrix_1, combined_projection_matrix_2, combined_projection_matrix_3)
+-
+-uniform vec4 combined_projection_matrix_inverse_0;
+-uniform vec4 combined_projection_matrix_inverse_1;
+-uniform vec4 combined_projection_matrix_inverse_2;
+-uniform vec4 combined_projection_matrix_inverse_3;
+-#define combined_projection_matrix_inverse mat4(combined_projection_matrix_inverse_0, combined_projection_matrix_inverse_1, combined_projection_matrix_inverse_2, combined_projection_matrix_inverse_3)
+-
+-#include "/include/utility/space_conversion.glsl"
+-
+-bool is_distant_horizons_terrain(float depth, float depth_dh) {
+-    return depth >= 1.0 && depth_dh < 1.0;
+-}
+-#else
+-#define combined_near                      near
+-#define combined_far                       far
+-#define combined_projection_matrix         gbufferProjection
+-#define combined_projection_matrix_inverse gbufferProjectionInverse
+-#define combined_depth_buffer              depthtex1
+-#endif
+-
+-#endif // INCLUDE_MISC_DISTANT_HORIZONS
++#if !defined INCLUDE_MISC_DISTANT_HORIZONS
++#define INCLUDE_MISC_DISTANT_HORIZONS
++
++// Compatibility wrapper. The old DH-only support code was generalised to cover both
++// Distant Horizons and Voxy (Photon 1.4's lod_mod_support). Keeping this file means
++// any include of "distant_horizons.glsl" still gets the unified interface.
++#include "/include/misc/lod_mod_support.glsl"
++
++#ifndef combined_depth_buffer
++#define combined_depth_buffer combined_depth_tex
++#endif
++
++bool is_distant_horizons_terrain(float depth, float depth_dh) {
++	return is_lod_terrain(depth, depth_dh);
++}
++
++#endif // INCLUDE_MISC_DISTANT_HORIZONS
+--- a/shaders/include/misc/distant_water.glsl
++++ b/shaders/include/misc/distant_water.glsl
+@@ -26,7 +26,10 @@
+ 
+ 	// Water absorption approx (must match gbuffers_water)
+ 
+-	vec3 biome_water_color = srgb_eotf_inv(1.45 * tint.rgb) * rec709_to_working_color;
++#ifdef DISTANT_HORIZONS
++	tint.rgb *= 1.45;
++#endif
++	vec3 biome_water_color = srgb_eotf_inv(tint.rgb) * rec709_to_working_color;
+ 	vec3 absorption_coeff = biome_water_coeff(biome_water_color);
+ 
+ 	mat2x3 water_fog = water_fog_simple(
+--- a/shaders/include/misc/edge_highlight.glsl
++++ b/shaders/include/misc/edge_highlight.glsl
+@@ -25,7 +25,7 @@
+ 
+ 	// Sample depth and gbuffer data
+ 	ivec2 texel = ivec2(sample_pos.xy * view_res * taau_render_scale);
+-	float sample_depth = texelFetch(combined_depth_buffer, texel, 0).x;
++	float sample_depth = texelFetch(combined_depth_tex, texel, 0).x;
+ 	float sample_data  = texelFetch(colortex1, texel, 0).z;
+ 
+ 	// Test for depth discontinuity
+--- /dev/null
++++ b/shaders/include/misc/lod_mod_support.glsl
+@@ -1,0 +1,159 @@
++#if !defined INCLUDE_MISC_LOD_MOD_SUPPORT
++#define INCLUDE_MISC_LOD_MOD_SUPPORT
++
++/*
++ * Utility include for LoD mod support (Distant Horizons and Voxy)
++ */
++
++#if defined DISTANT_HORIZONS
++// --------------------
++//   Distant Horizons
++// --------------------
++
++uniform sampler2D colortex15;
++
++uniform sampler2D dhDepthTex;
++uniform sampler2D dhDepthTex1;
++uniform mat4 dhProjection;
++uniform mat4 dhProjectionInverse;
++uniform mat4 dhPreviousProjection;
++uniform mat4 dhModelView;
++uniform mat4 dhModelViewInverse;
++uniform float dhNearPlane;
++uniform float dhFarPlane;
++uniform int dhRenderDistance;
++
++uniform float combined_near;
++uniform float combined_far;
++
++uniform vec4 combined_projection_matrix_0;
++uniform vec4 combined_projection_matrix_1;
++uniform vec4 combined_projection_matrix_2;
++uniform vec4 combined_projection_matrix_3;
++
++uniform vec4 combined_projection_matrix_inverse_0;
++uniform vec4 combined_projection_matrix_inverse_1;
++uniform vec4 combined_projection_matrix_inverse_2;
++uniform vec4 combined_projection_matrix_inverse_3;
++
++#define combined_depth_tex colortex15
++#define lod_depth_tex dhDepthTex
++#define lod_depth_tex_solid dhDepthTex1
++#define lod_depth_tex_shading lod_depth_tex
++#define lod_depth_tex_scale taau_render_scale
++#define lod_projection_matrix dhProjection
++#define lod_projection_matrix_inverse dhProjectionInverse
++#define lod_previous_projection_matrix dhPreviousProjection
++#define lod_render_distance dhRenderDistance
++#define combined_projection_matrix \
++    mat4( \
++        combined_projection_matrix_0, \
++        combined_projection_matrix_1, \
++        combined_projection_matrix_2, \
++        combined_projection_matrix_3 \
++    )
++#define combined_projection_matrix_inverse \
++    mat4( \
++        combined_projection_matrix_inverse_0, \
++        combined_projection_matrix_inverse_1, \
++        combined_projection_matrix_inverse_2, \
++        combined_projection_matrix_inverse_3 \
++    )
++#elif defined VOXY
++// --------
++//   Voxy
++// --------
++
++// The Voxy shader patch compiles this file as part of Voxy's own shader,
++// where uniforms/samplers listed in voxy.json are declared by the UBO/sampler
++// header injected by Voxy. Declaring them here as well would be a redefinition.
++#ifndef VOXY_PATCH_SOURCE
++uniform sampler2D colortex15;
++
++uniform sampler2D vxDepthTexOpaque;
++uniform sampler2D vxDepthTexTrans;
++uniform mat4 vxProj;
++uniform mat4 vxProjInv;
++uniform mat4 vxProjPrev;
++uniform int vxRenderDistance;
++#endif
++
++float combined_near = near;
++float combined_far = float(16 * vxRenderDistance);
++
++mat4 combined_projection_matrix = mat4(
++    vec4(gbufferProjection[0][0], 0.0, 0.0, 0.0),
++    vec4(0.0, gbufferProjection[1][1], 0.0, 0.0),
++    vec4(
++        gbufferProjection[2][0],
++        gbufferProjection[2][1],
++        (combined_far + combined_near) / (combined_near - combined_far),
++        -1.0
++    ),
++    vec4(
++        0.0,
++        0.0,
++        (2.0 * combined_far * combined_near) / (combined_near - combined_far),
++        0.0
++    )
++);
++
++mat4 combined_projection_matrix_inverse = mat4(
++    vec4(gbufferProjectionInverse[0][0], 0.0, 0.0, 0.0),
++    vec4(0.0, gbufferProjectionInverse[1][1], 0.0, 0.0),
++    vec4(
++        0.0,
++        0.0,
++        0.0,
++        -(combined_far - combined_near) / (2.0 * combined_far * combined_near)
++    ),
++    vec4(
++        gbufferProjectionInverse[3][0],
++        gbufferProjectionInverse[3][1],
++        -1.0,
++        (combined_far + combined_near) / (2.0 * combined_far * combined_near)
++    )
++);
++
++#define combined_depth_tex colortex15
++#define lod_depth_tex vxDepthTexTrans
++#define lod_depth_tex_solid vxDepthTexOpaque
++#define lod_depth_tex_shading lod_depth_tex_solid
++#define lod_depth_tex_scale 1.0
++#define lod_projection_matrix vxProj
++#define lod_projection_matrix_inverse vxProjInv
++#define lod_previous_projection_matrix vxProjPrev
++#define lod_render_distance (vxRenderDistance * 16)
++#else
++#define combined_near near
++#define combined_far far
++#define combined_projection_matrix gbufferProjection
++#define combined_projection_matrix_inverse gbufferProjectionInverse
++#define combined_depth_tex depthtex1
++
++#define sample_depth_texture texture
++#endif
++
++#ifdef VOXY
++// Voxy defines its VOXY macro whenever rendering is enabled in the config,
++// including before its render pipeline exists (title screen, or after a
++// shaderpack reload). In that state vxProj is the identity matrix and the vx
++// depth samplers are unbound, which would make the combined depth buffer NaN.
++// Treat that state as "no LoD" until Voxy's real perspective projection is up.
++bool lod_mod_active() {
++    return abs(vxProj[2][3]) > 0.5;
++}
++#else
++bool lod_mod_active() {
++    return true;
++}
++#endif
++
++bool is_lod_terrain(float depth, float depth_lod) {
++#ifdef VOXY
++    if (!lod_mod_active()) return false;
++#endif
++    return depth >= 1.0 && depth_lod < 1.0;
++}
++
++#endif // INCLUDE_MISC_LOD_MOD_SUPPORT
+--- a/shaders/include/misc/raytracer.glsl
++++ b/shaders/include/misc/raytracer.glsl
+@@ -33,7 +33,7 @@
+ 	// Intersection loop
+ 
+ 	for (int i = 0; i < intersection_step_count; ++i, ray_pos += ray_step) {
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+ 		if (ray_pos.z < 0.0) continue;
+ #endif
+ 		if (clamp01(ray_pos) != ray_pos) return false;
+--- a/shaders/include/utility/space_conversion.glsl
++++ b/shaders/include/utility/space_conversion.glsl
+@@ -1,15 +1,7 @@
+ #if !defined INCLUDE_UTILITY_SPACE_CONVERSION
+ #define INCLUDE_UTILITY_SPACE_CONVERSION
+ 
+-#ifdef DISTANT_HORIZONS
+-uniform mat4 dhProjection;
+-uniform mat4 dhProjectionInverse;
+-uniform mat4 dhPreviousProjection;
+-uniform mat4 dhPreviousProjectionInverse;
+-
+-uniform float dhNearPlane;
+-uniform float dhFarPlane;
+-#endif
++#include "/include/misc/lod_mod_support.glsl"
+ 
+ // https://wiki.shaderlabs.org/wiki/Shader_tricks#Linearizing_depth
+ float linearize_depth(float near, float far, float depth) {
+@@ -75,9 +67,9 @@
+ }
+ 
+ vec3 screen_to_view_space(vec3 screen_pos, bool handle_jitter, bool is_dh_terrain) {
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     mat4 projection_matrix_inverse = is_dh_terrain
+-        ? dhProjectionInverse
++        ? lod_projection_matrix_inverse
+         : gbufferProjectionInverse;
+ 
+     return screen_to_view_space(projection_matrix_inverse, screen_pos, handle_jitter);
+@@ -87,9 +79,9 @@
+ }
+ 
+ vec3 view_to_screen_space(vec3 view_pos, bool handle_jitter, bool is_dh_terrain) {
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     mat4 projection_matrix = is_dh_terrain
+-        ? dhProjection
++        ? lod_projection_matrix
+         : gbufferProjection;
+ 
+     return view_to_screen_space(projection_matrix, view_pos, handle_jitter);
+@@ -125,9 +117,9 @@
+ 
+ #if defined TEMPORAL_REPROJECTION
+ vec3 reproject_scene_space(vec3 scene_pos, bool hand, bool is_dh_terrain) {
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     mat4 previous_projection_matrix = is_dh_terrain
+-        ? dhPreviousProjection
++        ? lod_previous_projection_matrix
+         : gbufferPreviousProjection;
+ #else
+     mat4 previous_projection_matrix = gbufferPreviousProjection;
+--- a/shaders/program/c0_vl.fsh
++++ b/shaders/program/c0_vl.fsh
+@@ -49,10 +49,6 @@
+ #endif
+ #endif
+ 
+-#ifdef DISTANT_HORIZONS
+-uniform sampler2D dhDepthTex;
+-#endif
+-
+ #ifdef CLOUD_SHADOWS
+ uniform sampler2D colortex8; // cloud shadow map
+ #endif
+@@ -66,10 +62,6 @@
+ uniform mat4 shadowModelViewInverse;
+ uniform mat4 shadowProjection;
+ uniform mat4 shadowProjectionInverse;
+-
+-#ifdef DISTANT_HORIZONS
+-uniform int dhRenderDistance;
+-#endif
+ 
+ uniform vec3 cameraPosition;
+ 
+@@ -135,17 +127,17 @@
+ 	float depth1        = texelFetch(depthtex1, view_texel, 0).x;
+ 	vec4 gbuffer_data_0 = texelFetch(colortex1, view_texel, 0);
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     mat4 projection_matrix, projection_matrix_inverse;
+     bool is_dh_terrain;
+-	float dh_depth = texelFetch(dhDepthTex, view_texel, 0).x;
++	float dh_depth = lod_mod_active() ? texelFetch(lod_depth_tex, view_texel, 0).x : 1.0;
+ 
+-    if (depth0 == 1.0) {
++    if (depth0 == 1.0 && lod_mod_active()) {
+         is_dh_terrain = true;
+         depth0 = dh_depth;
+         depth1 = dh_depth;
+-        projection_matrix = dhProjection;
+-        projection_matrix_inverse = dhProjectionInverse;
++        projection_matrix = lod_projection_matrix;
++        projection_matrix_inverse = lod_projection_matrix_inverse;
+     } else {
+         is_dh_terrain = false;
+         projection_matrix = gbufferProjection;
+--- a/shaders/program/c1_blend_layers.fsh
++++ b/shaders/program/c1_blend_layers.fsh
+@@ -38,6 +38,10 @@
+ uniform sampler2D colortex11; // clouds history
+ uniform sampler2D colortex12; // clouds data
+ uniform sampler2D colortex13; // rendered translucent layer
++
++#ifdef VOXY
++uniform sampler2D colortex16; // Voxy water gbuffer data
++#endif
+ 
+ uniform sampler2D depthtex0;
+ uniform sampler2D depthtex1;
+@@ -96,13 +100,13 @@
+ #define TEMPORAL_REPROJECTION
+ 
+ #include "/include/fog/simple_fog.glsl"
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/color.glsl"
+ #include "/include/utility/encoding.glsl"
+ #include "/include/utility/fast_math.glsl"
+ #include "/include/utility/space_conversion.glsl"
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+ #include "/include/misc/distant_water.glsl"
+ #endif
+ 
+@@ -183,32 +187,32 @@
+ 	vec3 fog_scattering    = smooth_filter(colortex7, uv).rgb;
+ #endif
+ 
+-	// Distant Horizons support
++	// LoD mod support (Distant Horizons / Voxy)
+ 
+-#ifdef DISTANT_HORIZONS
+-    float front_depth_dh   = texelFetch(dhDepthTex, texel, 0).x;
+-    float back_depth_dh    = texelFetch(dhDepthTex1, texel, 0).x;
++#ifdef LOD_MOD_ACTIVE
++    float front_depth_lod = lod_mod_active() ? texelFetch(lod_depth_tex, texel, 0).x : 1.0;
++    float back_depth_lod  = lod_mod_active() ? texelFetch(lod_depth_tex_solid, texel, 0).x : 1.0;
+ 
+-    bool front_is_dh_terrain = is_distant_horizons_terrain(front_depth, front_depth_dh);
+-    bool back_is_dh_terrain = is_distant_horizons_terrain(back_depth, back_depth_dh);
++    bool front_is_lod_terrain = is_lod_terrain(front_depth, front_depth_lod);
++    bool back_is_lod_terrain = is_lod_terrain(back_depth, back_depth_lod);
+ #else
+-	#define front_depth_dh      front_depth
+-	#define back_depth_dh       back_depth
+-	#define front_is_dh_terrain false
+-	#define back_is_dh_terrain  false
++	#define front_depth_lod      front_depth
++	#define back_depth_lod       back_depth
++	#define front_is_lod_terrain false
++	#define back_is_lod_terrain  false
+ #endif
+ 
+ 	// Space conversions
+ 
+ 	front_depth += 0.38 * float(front_depth < hand_depth); // Hand lighting fix from Capt Tatsu
+ 
+-	vec3 front_position_screen = vec3(uv, front_is_dh_terrain ? front_depth_dh : front_depth);
+-	vec3 front_position_view   = screen_to_view_space(front_position_screen, true, front_is_dh_terrain);
++	vec3 front_position_screen = vec3(uv, front_is_lod_terrain ? front_depth_lod : front_depth);
++	vec3 front_position_view   = screen_to_view_space(front_position_screen, true, front_is_lod_terrain);
+ 	vec3 front_position_scene  = view_to_scene_space(front_position_view);
+ 	vec3 front_position_world  = front_position_scene + cameraPosition;
+ 
+-	vec3 back_position_screen  = vec3(uv, back_is_dh_terrain ? back_depth_dh : back_depth);
+-	vec3 back_position_view    = screen_to_view_space(back_position_screen, true, back_is_dh_terrain);
++	vec3 back_position_screen  = vec3(uv, back_is_lod_terrain ? back_depth_lod : back_depth);
++	vec3 back_position_view    = screen_to_view_space(back_position_screen, true, back_is_lod_terrain);
+ 
+ 	vec3 direction_world; float view_distance;
+ 	length_normalize(front_position_scene - gbufferModelViewInverse[3].xyz, direction_world, view_distance);
+@@ -239,39 +243,80 @@
+ 
+ 	fragment_color = fragment_color * (1.0 - translucent_color.a) + translucent_color.rgb;
+ 
+-	// Draw Distant Horizons water
++	// Draw LoD water
++
++#if defined LOD_MOD_ACTIVE
++	if (front_depth_lod != back_depth_lod) {
++		// if there is a layer of LoD water behind the translucent layer, these
++		// will store the position of that layer
++		vec3 lod_position_screen = front_position_screen;
++		vec3 lod_position_view = front_position_view;
++		vec3 lod_position_world = front_position_world;
++
++		// detect whether LoD terrain may be behind the translucent layer
++		float z_mc = screen_to_view_space_depth(gbufferProjectionInverse, front_depth);
++		float z_lod = screen_to_view_space_depth(lod_projection_matrix_inverse, front_depth_lod);
++
++		const float error_margin = 1.0;
++		bool lod_behind_translucent = z_lod > z_mc + error_margin && back_depth == 1.0;
++
++		vec3 back_position_world = view_to_scene_space(back_position_view) + cameraPosition;
++
++		if (front_is_lod_terrain || lod_behind_translucent) {
++			if (lod_behind_translucent) {
++				lod_position_screen = vec3(uv, front_depth_lod);
++				lod_position_view = screen_to_view_space(lod_position_screen, true, true);
++				lod_position_world = view_to_scene_space(lod_position_view) + cameraPosition;
++			}
++
++			// Unpack gbuffer data
++
++#ifdef VOXY
++			vec4 gbuffer_data = texelFetch(colortex16, texel, 0);
++			bool is_water = min_of(gbuffer_data) > eps;
++#else
++			vec4 gbuffer_data = texelFetch(colortex1, texel, 0);
++#endif
++
++			mat4x2 data = mat4x2(
++				unpack_unorm_2x8(gbuffer_data.x),
++				unpack_unorm_2x8(gbuffer_data.y),
++				unpack_unorm_2x8(gbuffer_data.z),
++				unpack_unorm_2x8(gbuffer_data.w)
++			);
++
++			vec3 tint          = vec3(data[0], data[1].x);
++			vec3 flat_normal   = decode_unit_vector(data[2]);
++			vec2 light_levels  = data[3];
+ 
+ #ifdef DISTANT_HORIZONS
+-	if (front_depth_dh != back_depth_dh && front_depth == 1.0) {
+-		// Unpack gbuffer data
++			uint material_mask = uint(255.0 * data[1].y);
++			bool is_water = material_mask == 1;
++#else
++			float water_alpha = data[1].y;
++#endif
+ 
+-		vec4 gbuffer_data = texelFetch(colortex1, texel, 0);
++			if (is_water) { // Water
++				float lod_view_distance = length(cameraPosition - lod_position_world);
++				float lod_layer_distance = length(lod_position_world - back_position_world);
+ 
+-		mat4x2 data = mat4x2(
+-			unpack_unorm_2x8(gbuffer_data.x),
+-			unpack_unorm_2x8(gbuffer_data.y),
+-			unpack_unorm_2x8(gbuffer_data.z),
+-			unpack_unorm_2x8(gbuffer_data.w)
+-		);
++				draw_distant_water(
++					fragment_color,
++					lod_position_screen,
++					lod_position_view,
++					lod_position_world,
++					direction_world,
++					flat_normal,
++					tint,
++					light_levels,
++					lod_view_distance,
++					lod_layer_distance
++				);
++			}
+ 
+-		vec3 tint          = vec3(data[0], data[1].x);
+-		uint material_mask = uint(255.0 * data[1].y);
+-		vec3 flat_normal   = decode_unit_vector(data[2]);
+-		vec2 light_levels  = data[3];
+-
+-		if (material_mask == 1) { // Water
+-			draw_distant_water(
+-				fragment_color,
+-				front_position_screen,
+-				front_position_view,
+-				front_position_world,
+-				direction_world,
+-				flat_normal,
+-				tint,
+-				light_levels,
+-				view_distance,
+-				layer_dist
+-			);
++			back_position_world = lod_behind_translucent
++				? lod_position_world
++				: back_position_world;
+ 		}
+ 	}
+ #endif
+@@ -279,8 +324,8 @@
+ 	// Blend clouds in front of translucents
+ 
+ 	bool is_translucent = front_depth != back_depth;
+-#ifdef DISTANT_HORIZONS
+-         is_translucent = is_translucent || front_depth_dh != back_depth_dh;
++#ifdef LOD_MOD_ACTIVE
++         is_translucent = is_translucent || front_depth_lod != back_depth_lod;
+ #endif
+ 
+ 	if (is_translucent) {
+--- a/shaders/program/c2_dof.fsh
++++ b/shaders/program/c2_dof.fsh
+@@ -42,7 +42,7 @@
+ uniform vec2 view_pixel_size;
+ uniform vec2 taa_offset;
+ 
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/random.glsl"
+ #include "/include/utility/sampling.glsl"
+ #include "/include/utility/fast_math.glsl"
+@@ -53,13 +53,13 @@
+ 
+ 	float depth = texelFetch(depthtex0, texel, 0).x;
+ 
+-#ifdef DISTANT_HORIZONS
+-	float depth_dh = texelFetch(dhDepthTex, texel, 0).x;
++#ifdef LOD_MOD_ACTIVE
++	float depth_lod = lod_mod_active() ? texelFetch(lod_depth_tex, texel, 0).x : 1.0;
+ 
+-	if (is_distant_horizons_terrain(depth, depth_dh)) {
++	if (is_lod_terrain(depth, depth_lod)) {
+ 		depth = view_to_screen_space_depth(
+ 			gbufferProjection,
+-			screen_to_view_space_depth(dhProjectionInverse, depth_dh)
++			screen_to_view_space_depth(lod_projection_matrix_inverse, depth_lod)
+ 		);
+ 	}
+ #endif
+--- a/shaders/program/c4_taa_exposure.fsh
++++ b/shaders/program/c4_taa_exposure.fsh
+@@ -61,7 +61,7 @@
+ 
+ #define TEMPORAL_REPROJECTION
+ 
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/bicubic.glsl"
+ #include "/include/utility/color.glsl"
+ #include "/include/utility/space_conversion.glsl"
+@@ -254,15 +254,15 @@
+ 	ivec2 texel = ivec2(gl_FragCoord.xy * taau_render_scale);
+ 
+ #ifdef TAA
+-	#ifndef DISTANT_HORIZONS
++	#ifndef LOD_MOD_ACTIVE
+ 	vec3 closest = get_closest_fragment(depthtex0, texel);
+ 
+ 	const bool is_dh_terrain = false;
+ 	#else
+ 	vec3 closest    = get_closest_fragment(depthtex0, texel);
+-	vec3 closest_dh = get_closest_fragment(dhDepthTex, texel);
++	vec3 closest_dh = get_closest_fragment(lod_depth_tex, texel);
+ 
+-	bool is_dh_terrain = is_distant_horizons_terrain(closest.z, closest_dh.z);
++	bool is_dh_terrain = is_lod_terrain(closest.z, closest_dh.z);
+ 
+ 	closest = is_dh_terrain
+ 		? closest_dh
+--- a/shaders/program/d1_clouds.fsh
++++ b/shaders/program/d1_clouds.fsh
+@@ -106,18 +106,18 @@
+ #include "/include/sky/clouds.glsl"
+ #endif
+ 
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/checkerboard.glsl"
+ #include "/include/utility/random.glsl"
+ #include "/include/utility/space_conversion.glsl"
+ 
+ const int checkerboard_area = CLOUDS_TEMPORAL_UPSCALING * CLOUDS_TEMPORAL_UPSCALING;
+ 
+-float depth_max_4x4(sampler2D depth_sampler) {
+-	vec4 depth_samples_0 = textureGather(depth_sampler, uv * taau_render_scale + vec2( 2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
+-	vec4 depth_samples_1 = textureGather(depth_sampler, uv * taau_render_scale + vec2(-2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
+-	vec4 depth_samples_2 = textureGather(depth_sampler, uv * taau_render_scale + vec2( 2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
+-	vec4 depth_samples_3 = textureGather(depth_sampler, uv * taau_render_scale + vec2(-2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
++float depth_max_4x4(sampler2D depth_sampler, float scale) {
++	vec4 depth_samples_0 = textureGather(depth_sampler, uv * scale + vec2( 2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
++	vec4 depth_samples_1 = textureGather(depth_sampler, uv * scale + vec2(-2.0 * view_pixel_size.x,  2.0 * view_pixel_size.y));
++	vec4 depth_samples_2 = textureGather(depth_sampler, uv * scale + vec2( 2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
++	vec4 depth_samples_3 = textureGather(depth_sampler, uv * scale + vec2(-2.0 * view_pixel_size.x, -2.0 * view_pixel_size.y));
+ 
+ 	return max(
+ 		max(max_of(depth_samples_0), max_of(depth_samples_1)),
+@@ -136,18 +136,18 @@
+ 	vec2 new_uv = vec2(checkerboard_pos) / vec2(view_res) * rcp(float(taau_render_scale));
+ 
+ 	// Get maximum depth from area covered by this fragment
+-	float depth_max = depth_max_4x4(depthtex1);
++	float depth_max = depth_max_4x4(depthtex1, taau_render_scale);
+ 
+ 	vec3 screen_pos = vec3(new_uv, depth_max);
+ 	vec3 view_pos = screen_to_view_space(screen_pos, false);
+ 
+-	// Distant Horizons support
+-#ifdef DISTANT_HORIZONS
+-	float depth_dh = depth_max_4x4(dhDepthTex);
+-	bool is_dh_terrain = is_distant_horizons_terrain(depth_max, depth_dh);
++	// LoD mod support
++#ifdef LOD_MOD_ACTIVE
++	float depth_lod = lod_mod_active() ? depth_max_4x4(lod_depth_tex_shading, lod_depth_tex_scale) : 1.0;
++	bool is_dh_terrain = is_lod_terrain(depth_max, depth_lod);
+ 
+ 	if (is_dh_terrain) {
+-		screen_pos = vec3(new_uv, depth_dh);
++		screen_pos = vec3(new_uv, depth_lod);
+ 		view_pos = screen_to_view_space(screen_pos, false, true);
+ 	}
+ #else
+--- a/shaders/program/d2_clouds_upscaling.fsh
++++ b/shaders/program/d2_clouds_upscaling.fsh
+@@ -17,7 +17,7 @@
+ 
+ /* RENDERTARGETS: 11,12 */
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+ layout (location = 2) out float combined_depth;
+ 
+ /* RENDERTARGETS: 11,12,15 */
+@@ -78,7 +78,7 @@
+ 
+ #define TEMPORAL_REPROJECTION
+ 
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/bicubic.glsl"
+ #include "/include/utility/checkerboard.glsl"
+ #include "/include/utility/dithering.glsl"
+@@ -178,12 +178,12 @@
+ 	// --------------------------------
+ 
+ 
+-#ifdef DISTANT_HORIZONS
+-	// Check for DH terrain
+-	float depth_dh = texelFetch(dhDepthTex, dst_texel, 0).x;
+-	bool is_dh_terrain = is_distant_horizons_terrain(depth, depth_dh);
++#ifdef LOD_MOD_ACTIVE
++	// Check for LoD terrain
++	float depth_lod = lod_mod_active() ? texelFetch(lod_depth_tex_shading, dst_texel, 0).x : 1.0;
++	bool is_dh_terrain = is_lod_terrain(depth, depth_lod);
+ 	float depth_linear    = screen_to_view_space_depth(gbufferProjectionInverse, depth);
+-	float depth_linear_dh = screen_to_view_space_depth(dhProjectionInverse, depth_dh);
++	float depth_linear_dh = screen_to_view_space_depth(lod_projection_matrix_inverse, depth_lod);
+ 
+ 	combined_depth = is_dh_terrain
+ 		? view_to_screen_space_depth(combined_projection_matrix, depth_linear_dh)
+--- a/shaders/program/d3_ao.fsh
++++ b/shaders/program/d3_ao.fsh
+@@ -60,7 +60,7 @@
+ // ------------
+ 
+ #define TEMPORAL_REPROJECTION
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/utility/bicubic.glsl"
+ #include "/include/utility/dithering.glsl"
+ #include "/include/utility/encoding.glsl"
+@@ -84,7 +84,7 @@
+ 
+ 	if (clamp(view_texel, ivec2(0), ivec2(view_res)) != view_texel) { return; }
+ 
+-	float depth = texelFetch(combined_depth_buffer, view_texel, 0).x;
++	float depth = texelFetch(combined_depth_tex, view_texel, 0).x;
+ 
+ #ifndef NORMAL_MAPPING
+ 	vec4 gbuffer_data = texelFetch(colortex1, view_texel, 0);
+@@ -96,10 +96,10 @@
+ 
+     // Distant Horizons support
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     float depth_mc = texelFetch(depthtex1, view_texel, 0).x;
+-    float depth_dh = texelFetch(dhDepthTex, view_texel, 0).x;
+-	bool is_dh_terrain = is_distant_horizons_terrain(depth_mc, depth_dh);
++    float depth_dh = lod_mod_active() ? texelFetch(lod_depth_tex_shading, view_texel, 0).x : 1.0;
++	bool is_dh_terrain = is_lod_terrain(depth_mc, depth_dh);
+ #else
+     const bool is_dh_terrain = false;
+ #endif
+@@ -119,7 +119,7 @@
+ #ifdef NORMAL_MAPPING
+ 	vec3 world_normal = decode_unit_vector(gbuffer_data.xy);
+ 
+-	#ifdef DISTANT_HORIZONS
++	#ifdef LOD_MOD_ACTIVE
+ 	if (is_dh_terrain) {
+ 		vec4 gbuffer_data_0 = texelFetch(colortex1, view_texel, 0);
+ 		world_normal = decode_unit_vector(unpack_unorm_2x8(gbuffer_data_0.z));
+--- a/shaders/program/d4_deferred_shading.fsh
++++ b/shaders/program/d4_deferred_shading.fsh
+@@ -158,7 +158,7 @@
+ #include "/include/lighting/diffuse_lighting.glsl"
+ #include "/include/lighting/shadows.glsl"
+ #include "/include/lighting/specular_lighting.glsl"
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/misc/edge_highlight.glsl"
+ #include "/include/misc/material.glsl"
+ #include "/include/misc/purkinje_shift.glsl"
+@@ -200,7 +200,7 @@
+ 
+ 	// Sample textures
+ 
+-	float depth         = texelFetch(combined_depth_buffer, texel, 0).x;
++	float depth         = texelFetch(combined_depth_tex, texel, 0).x;
+ 	vec4 gbuffer_data_0 = texelFetch(colortex1, texel, 0);
+ #if defined NORMAL_MAPPING || defined SPECULAR_MAPPING
+ 	vec4 gbuffer_data_1 = texelFetch(colortex2, texel, 0);
+@@ -214,10 +214,10 @@
+ 
+     // Check for Distant Horizons terrain
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+     float depth_mc = texelFetch(depthtex1, texel, 0).x;
+-    float depth_dh = texelFetch(dhDepthTex, texel, 0).x;
+-	bool is_dh_terrain = is_distant_horizons_terrain(depth_mc, depth_dh);
++    float depth_dh = lod_mod_active() ? texelFetch(lod_depth_tex_shading, texel, 0).x : 1.0;
++	bool is_dh_terrain = is_lod_terrain(depth_mc, depth_dh);
+ #else
+     const bool is_dh_terrain = false;
+ #endif
+@@ -336,7 +336,7 @@
+ 		vec3 normal = flat_normal;
+         bool parallax_shadow = false;
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+ 		if (!is_dh_terrain) {
+ #endif
+ 
+@@ -351,7 +351,7 @@
+ 		parallax_shadow = gbuffer_data_1.z >= 0.5;
+ 	#endif
+ 
+-#ifdef DISTANT_HORIZONS
++#ifdef LOD_MOD_ACTIVE
+ 		}
+ #endif
+ 
+@@ -411,7 +411,7 @@
+ 
+         shadows = calculate_shadows(scene_pos, flat_normal, light_levels.y, cloud_shadows, material.sss_amount, shadow_distance_fade, sss_depth);
+ 
+-	#ifdef DISTANT_HORIZONS
++	#ifdef LOD_MOD_ACTIVE
+ 		if (is_dh_terrain) {
+ 			shadow_distance_fade = 1.0;
+ 		}
+--- a/shaders/program/dh_water.fsh
++++ b/shaders/program/dh_water.fsh
+@@ -143,7 +143,7 @@
+ #include "/include/lighting/diffuse_lighting.glsl"
+ #include "/include/lighting/shadows.glsl"
+ #include "/include/lighting/specular_lighting.glsl"
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/misc/material.glsl"
+ #include "/include/misc/water_normal.glsl"
+ #include "/include/utility/color.glsl"
+@@ -186,7 +186,7 @@
+ 
+ 	float back_depth_mc = texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).x;
+ 	float back_depth_dh = texelFetch(dhDepthTex1, ivec2(gl_FragCoord.xy), 0).x;
+-	bool back_is_dh_terrain = is_distant_horizons_terrain(back_depth_mc, back_depth_dh);
++	bool back_is_dh_terrain = is_lod_terrain(back_depth_mc, back_depth_dh);
+ 
+ 	// Prevent water behind terrain from rendering on top of it
+ 	float dh_depth_linear = screen_to_view_space_depth(dhProjectionInverse, gl_FragCoord.z);
+--- a/shaders/program/gbuffers_all_translucent.fsh
++++ b/shaders/program/gbuffers_all_translucent.fsh
+@@ -161,7 +161,7 @@
+ #include "/include/lighting/diffuse_lighting.glsl"
+ #include "/include/lighting/shadows.glsl"
+ #include "/include/lighting/specular_lighting.glsl"
+-#include "/include/misc/distant_horizons.glsl"
++#include "/include/misc/lod_mod_support.glsl"
+ #include "/include/misc/material.glsl"
+ #include "/include/misc/purkinje_shift.glsl"
+ #include "/include/misc/water_normal.glsl"
+@@ -380,11 +380,11 @@
+ 
+ 	vec3 view_back_pos = screen_to_view_space(vec3(coord, depth1), true);
+ 
+-#ifdef DISTANT_HORIZONS
+-	float depth1_dh = texelFetch(dhDepthTex1, ivec2(gl_FragCoord.xy), 0).x;
++#ifdef LOD_MOD_ACTIVE
++	float depth1_lod = lod_mod_active() ? texelFetch(lod_depth_tex_solid, ivec2(gl_FragCoord.xy), 0).x : 1.0;
+ 
+-	if (is_distant_horizons_terrain(depth1, depth1_dh)) {
+-		view_back_pos = screen_to_view_space(vec3(coord, depth1_dh), true, true);
++	if (is_lod_terrain(depth1, depth1_lod)) {
++		view_back_pos = screen_to_view_space(vec3(coord, depth1_lod), true, true);
+ 	}
+ #endif
+ 
+@@ -441,7 +441,7 @@
+ 		);
+ 
+ 	#ifdef WATER_WAVES
+-		#ifdef DISTANT_HORIZONS
++		#ifdef LOD_MOD_ACTIVE
+ 			// Top surfaces must share one fixed tangent space between LoD water and regular
+ 			// water (the same approach as Photon 1.4). Deriving the tangent space from the
+ 			// vertex normal made neighbouring pixels disagree, so the water texture shimmered
+--- /dev/null
++++ b/shaders/program/voxy.json
+@@ -1,0 +1,103 @@
++{
++    "unusedString":
++        "
++            // voxy.json is run through the Iris preprocessor, so we can include
++            // settings.glsl to be to use shader settings this file. However, since
++            // settings.glsl also contains GLSL code (not preprocessor directives), we can't
++            // include it directly into the JSON as it would cause syntax errors, so it is
++            // wrapped in a unused string field.
++            #include "/settings.glsl"
++        ",
++    "version": 1,
++    "excludeLodsFromVanillaDepth": true,
++    "opaqueDrawBuffers": [
++        1
++    ],
++    "translucentDrawBuffers": [
++        13,
++        16
++    ],
++    "blending": {
++        -1 : "off",
++        0 : "ONE ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA"
++    },
++#ifdef TAA
++    "taaOffset": "{ 
++        #ifdef TAAU
++            return taa_offset;
++        #else 
++            return taa_offset * 0.66; 
++        #endif
++    }",
++    "useViewportDims": true,
++#endif
++#ifdef TAAU 
++    "renderScale": [TAAU_RENDER_SCALE, TAAU_RENDER_SCALE],
++#endif
++    "uniforms": [
++        "gbufferModelView",
++        "gbufferModelViewInverse",
++        "gbufferProjection",
++        "gbufferProjectionInverse",
++        "gbufferPreviousModelView",
++        "gbufferPreviousProjection",
++        "shadowModelView",
++        "shadowModelViewInverse",
++        "shadowProjection",
++        "shadowProjectionInverse",
++        "cameraPosition",
++        "previousCameraPosition",
++        "near",
++        "far",
++        "frameTimeCounter",
++        "sunAngle",
++        "rainStrength",
++        "wetness",
++        "worldTime",
++        "moonPhase",
++        "frameCounter",
++        "isEyeInWater",
++        "blindness",
++        "nightVision",
++        "darknessFactor",
++        "eyeAltitude",
++        "light_dir",
++        "sun_dir",
++        "moon_dir",
++        "view_res",
++        "view_pixel_size",
++        "taa_offset",
++        "eye_skylight",
++        "biome_cave",
++        "biome_may_rain",
++        "biome_may_snow",
++        "time_sunrise",
++        "time_noon",
++        "time_sunset",
++        "time_midnight",
++        "vxRenderDistance",
++        "vxViewProj",
++        "vxViewProjInv",
++        "vxViewProjPrev",
++        "vxModelView",
++        "vxModelViewInv",
++        "vxModelViewPrev",
++        "vxProj",
++        "vxProjInv",
++        "vxProjPrev"
++    ], 
++    "samplers": [
++        "noisetex",
++        "colortex4", 
++        "colortex5",
++        "colortex7",
++        "colortex8", 
++        "depthtex0",
++        "depthtex1",
++        "colortex6",
++        "colortex15",
++        "vxDepthTexOpaque",
++        "vxDepthTexTrans"
++    ]
++}
++
+--- /dev/null
++++ b/shaders/program/voxy_opaque.glsl
+@@ -1,0 +1,30 @@
++#include "/include/global.glsl"
++#include "/include/utility/encoding.glsl"
++
++layout(location = 0) out vec4 gbuffer_data_0;
++
++void voxy_emitFragment(VoxyFragmentParameters parameters) {
++    // Get base properties
++
++    vec3 base_color = parameters.sampledColour.rgb * parameters.tinting.rgb;
++
++    // from Cortex
++    vec3 normal = vec3(
++                      uint((parameters.face >> 1) == 2),
++                      uint((parameters.face >> 1) == 0),
++                      uint((parameters.face >> 1) == 1)
++                  )
++        * (float(int(parameters.face) & 1) * 2.0 - 1.0);
++
++    uint material_mask = max(parameters.customId - 10000u, 0u);
++
++    // Encode gbuffer data
++
++    gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);
++    gbuffer_data_0.y = pack_unorm_2x8(
++        base_color.b,
++        clamp01(float(material_mask) * rcp(255.0))
++    );
++    gbuffer_data_0.z = pack_unorm_2x8(encode_unit_vector(normal));
++    gbuffer_data_0.w = pack_unorm_2x8(parameters.lightMap);
++}
+--- /dev/null
++++ b/shaders/program/voxy_translucent.glsl
+@@ -1,0 +1,190 @@
++/*
++--------------------------------------------------------------------------------
++
++  program/voxy_translucent:
++  Voxy translucent terrain (water is drawn by c1 from colortex16)
++
++  Adapted from Photon 1.4's program/voxy_translucent.glsl for the t18 code base.
++
++--------------------------------------------------------------------------------
++*/
++
++#define VOXY_PATCH_SOURCE
++
++#include "/include/global.glsl"
++
++#ifdef SHADOW
++	#undef SHADOW
++#endif
++
++#ifdef SHADOW_SSRT
++	#undef SHADOW_SSRT
++#endif
++
++#ifdef COLORED_LIGHTS
++	#undef COLORED_LIGHTS
++#endif
++
++#ifdef SHADOW_COLOR
++	#undef SHADOW_COLOR
++#endif
++
++#ifdef HANDHELD_LIGHTING
++	#undef HANDHELD_LIGHTING
++#endif
++
++#ifdef SH_SKYLIGHT
++	#undef SH_SKYLIGHT
++#endif
++
++layout (location = 0) out vec4 fragment_color;
++layout (location = 1) out vec4 gbuffer_data; // albedo, block ID, flat normal, light levels
++
++// Uniforms and samplers are provided by Voxy's injected UBO/sampler layout
++// (the names listed in program/voxy.json). Do not redeclare them here.
++
++vec3 ambient_color;
++vec3 light_color;
++
++// ------------
++//   Includes
++// ------------
++
++#define TEMPORAL_REPROJECTION
++
++#ifdef DIRECTIONAL_LIGHTMAPS
++#include "/include/lighting/directional_lightmaps.glsl"
++#endif
++
++#include "/include/fog/simple_fog.glsl"
++#include "/include/lighting/diffuse_lighting.glsl"
++#include "/include/lighting/shadows.glsl"
++#include "/include/lighting/specular_lighting.glsl"
++#include "/include/misc/lod_mod_support.glsl"
++#include "/include/misc/material.glsl"
++#include "/include/misc/water_normal.glsl"
++#include "/include/utility/color.glsl"
++#include "/include/utility/encoding.glsl"
++#include "/include/utility/fast_math.glsl"
++#include "/include/utility/space_conversion.glsl"
++
++#ifdef CLOUD_SHADOWS
++#include "/include/lighting/cloud_shadows.glsl"
++#endif
++
++void voxy_emitFragment(VoxyFragmentParameters parameters) {
++	vec2 coord = gl_FragCoord.xy * view_pixel_size * rcp(taau_render_scale);
++
++	// Clip to TAAU viewport
++#if defined TAA && defined TAAU
++	if (clamp01(coord) != coord) discard;
++#endif
++
++	// Discard if vanilla opaque geometry is in front of this fragment, so
++	// Voxy translucent doesn't paint over vanilla entities/glints in colortex13.
++	if (texelFetch(depthtex1, ivec2(gl_FragCoord.xy), 0).x < 1.0) {
++		discard;
++	}
++
++	// Get base properties
++	vec4 base_color = parameters.sampledColour * parameters.tinting;
++
++	// from Cortex
++	vec3 normal = vec3(
++		uint((parameters.face >> 1) == 2),
++		uint((parameters.face >> 1) == 0),
++		uint((parameters.face >> 1) == 1)
++	) * (float(int(parameters.face) & 1) * 2.0 - 1.0);
++
++	uint material_mask = max(parameters.customId - 10000u, 0u);
++
++	vec2 light_levels = parameters.lightMap;
++
++	// Get light colors
++	light_color = texelFetch(colortex4, ivec2(191, 0), 0).rgb;
++	ambient_color = texelFetch(colortex4, ivec2(191, 1), 0).rgb;
++
++	// Get position
++	vec3 pos_screen = vec3(coord, gl_FragCoord.z);
++	vec3 pos_view = screen_to_view_space(pos_screen, true, true);
++	vec3 pos_scene = view_to_scene_space(pos_view);
++	vec3 dir_world = normalize(pos_scene - gbufferModelViewInverse[3].xyz);
++	vec3 world_pos = pos_scene + cameraPosition;
++
++	// Get distance to the solid layer behind this fragment
++	vec3 back_pos_view = screen_to_view_space(
++		vec3(coord, texelFetch(vxDepthTexOpaque, ivec2(gl_FragCoord.xy), 0).x),
++		true,
++		true
++	);
++	float layer_dist = distance(pos_view, back_pos_view);
++
++	// Water: write the gbuffer data used by c1_blend_layers to draw distant water
++	if (material_mask == 1u) {
++		gbuffer_data.x = pack_unorm_2x8(parameters.tinting.rg);
++		gbuffer_data.y = pack_unorm_2x8(parameters.tinting.b, 1.0);
++		gbuffer_data.z = pack_unorm_2x8(encode_unit_vector(normal));
++		gbuffer_data.w = pack_unorm_2x8(parameters.lightMap);
++
++		fragment_color = vec4(0.0);
++		return;
++	}
++
++	gbuffer_data = vec4(0.0);
++
++	// Get material and normal
++	vec2 adjusted_light_levels = light_levels;
++	Material material = material_from(
++		base_color.rgb,
++		material_mask,
++		world_pos,
++		normal,
++		adjusted_light_levels
++	);
++
++	// Shadows
++
++	float NoL = dot(normal, light_dir);
++	float NoV = clamp01(dot(normal, -dir_world));
++	float LoV = dot(light_dir, -dir_world);
++	float halfway_norm = inversesqrt(2.0 * LoV + 2.0);
++	float NoH = (NoL + NoV) * halfway_norm;
++	float LoH = LoV * halfway_norm + halfway_norm;
++
++	vec3 shadows = vec3(pow8(light_levels.y)); // Fake shadow
++#define sss_depth 0.0
++#define shadow_distance_fade 0.0
++
++#ifdef CLOUD_SHADOWS
++	float cloud_shadows = get_cloud_shadows(colortex8, pos_scene);
++	shadows *= cloud_shadows;
++#endif
++
++	fragment_color.rgb = get_diffuse_lighting(
++		material,
++		pos_scene,
++		normal,
++		normal,
++		shadows,
++		light_levels,
++		1.0,
++		sss_depth,
++#ifdef CLOUD_SHADOWS
++		cloud_shadows,
++#endif
++		shadow_distance_fade,
++		NoL,
++		NoV,
++		NoH,
++		LoV
++	);
++	fragment_color.a = base_color.a;
++
++	// Fade out near the view distance + premultiplied output (blend: ONE ONE_MINUS_SRC_ALPHA)
++	fragment_color.a *= border_fog(pos_scene, dir_world);
++	fragment_color.rgb *= fragment_color.a;
++
++	// Apply fog
++	vec4 fog = common_fog(length(pos_scene), false);
++    fragment_color.rgb = fragment_color.rgb * fog.a + fog.rgb;
++}
+--- /dev/null
++++ b/shaders/world-1/voxy.json
+@@ -1,0 +1 @@
++#include "/program/voxy.json"
+--- /dev/null
++++ b/shaders/world-1/voxy_opaque.glsl
+@@ -1,0 +1,2 @@
++#define WORLD_NETHER
++#include "/program/voxy_opaque.glsl"
+--- /dev/null
++++ b/shaders/world-1/voxy_translucent.glsl
+@@ -1,0 +1,2 @@
++#define WORLD_NETHER
++#include "/program/voxy_translucent.glsl"
+--- a/shaders/world0/prepare.fsh
++++ b/shaders/world0/prepare.fsh
+@@ -77,10 +77,6 @@
+ const vec3 moon_color = vec3(0.0);
+ const vec3 sky_color  = vec3(0.0);
+ 
+-#ifdef DISTANT_HORIZONS
+-uniform int dhRenderDistance;
+-#endif
+-
+ #define PROGRAM_PREPARE
+ #include "/include/lighting/cloud_shadows.glsl"
+ 
+--- /dev/null
++++ b/shaders/world0/voxy.json
+@@ -1,0 +1 @@
++#include "/program/voxy.json"
+--- /dev/null
++++ b/shaders/world0/voxy_opaque.glsl
+@@ -1,0 +1,2 @@
++#define WORLD_OVERWORLD
++#include "/program/voxy_opaque.glsl"
+--- /dev/null
++++ b/shaders/world0/voxy_translucent.glsl
+@@ -1,0 +1,2 @@
++#define WORLD_OVERWORLD
++#include "/program/voxy_translucent.glsl"
+--- /dev/null
++++ b/shaders/world1/voxy.json
+@@ -1,0 +1 @@
++#include "/program/voxy.json"
+--- /dev/null
++++ b/shaders/world1/voxy_opaque.glsl
+@@ -1,0 +1,2 @@
++#define WORLD_END
++#include "/program/voxy_opaque.glsl"
+--- /dev/null
++++ b/shaders/world1/voxy_translucent.glsl
+@@ -1,0 +1,2 @@
++#define WORLD_END
++#include "/program/voxy_translucent.glsl"

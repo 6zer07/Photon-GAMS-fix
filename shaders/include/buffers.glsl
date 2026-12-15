@@ -38,4 +38,11 @@ const bool colortex15Clear = false;
 const vec4 colortex0ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 const vec4 colortex3ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 const vec4 colortex13ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+
+#ifdef VOXY
+// Ty Cortex for the extra color textures!
+const int colortex16Format = RGBA16; // Voxy water gbuffer data
+const bool colortex16Clear = true;
+const vec4 colortex16ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+#endif
 */
