@@ -52,5 +52,13 @@
 | E5 | 从 t18 或 1.4 切换到 t19 | t19 | Voxy 远景不出现；正常应自动重建 `Creating Voxy render system` |
 | E6 | 在 t19 内再次选择 t19 / 修改 t19 选项 | t19 | 选项重载后 Voxy 远景消失；用 Voxy **Reload** 键、`/voxy reload` 或重进世界应恢复 |
 
+## F. 菜单署名与 GGUT 兼容（t20）
+
+| # | 测试 | 版本 | 失效现象 |
+| --- | --- | --- | --- |
+| F1 | 打开光影设置菜单，查看左上角署名 | t20 | 不是 `Photon GAMS fix: by 6zero7`，或仍显示 `by OUdefie17` |
+| F2 | 查看署名项的说明文字 | t20 | 缺少 SixthSurge / 上游贡献者 / `Fixed fork by 6ZERO7` 的署名 |
+| F3 | 同时启用 ForgeGGTU（`resolutionscaler`）1.2.4 的时间超分/帧生成 | t20 | 帧生成不可用、崩溃或画面异常（t19 在 Oculus 1.8.0 + Voxy 0.3.3 下实测可用） |
+
 > `#endif without #if` 是 Photon 自带噪声，所有版本都有，不致命。
 > `The call m_166612_ is not cancellable` 等价于“某个 shader 编译失败”（Oculus 1.8.0 的 Mixin 伪装了它）。

@@ -1,6 +1,6 @@
 <br><br>
 
-<h1 align = "center">Photon GAMS — fixed (t19)</h1>
+<h1 align = "center">Photon GAMS — fixed (t20)</h1>
 
 <p align = "center">A gameplay-focused shader pack for Minecraft, community-fixed fork of
 <a href="https://github.com/OUdefie17/Photon-GAMS">OUdefie17/Photon-GAMS</a></p>
@@ -14,9 +14,10 @@ This repository is a **community-fixed fork**. It continues
 2025-03-30), which in turn is based on [sw-52/gluon](https://github.com/sw-52/gluon) and
 [sixthsurge/photon](https://github.com/sixthsurge/photon).
 
-This fork's `main` branch carries the **t19** fix set: the **t18** fixes plus a backport of Photon
-1.4's LoD-mod (Distant Horizons / Voxy) layer. `t19` changes **38 shader files** on top of `t18`
-(25 modified, 13 new; +709 / −197 lines).
+This fork's `main` branch carries the **t20** fix set: the `t19` Voxy / LoD support plus the `t20`
+author-signature update. `t20` changes **4 shader files** (2 configuration + 2 language files; +21 / −21 lines)
+on top of `t19`; `t19` changed 38 shader files on top of `t18` (25 modified, 13 new; +709 / −197
+lines).
 
 | version | what | size |
 | --- | --- | --- |
@@ -25,10 +26,11 @@ This fork's `main` branch carries the **t19** fix set: the **t18** fixes plus a 
 | `t17` | the translucency option now only affects entity textures | 2 files, +11 / −4 |
 | `t18` | water no longer shimmers with Distant Horizons | 1 file, +7 / −1 |
 | `t19` | Voxy LoD support backported from Photon 1.4, plus fixes found while testing it | 38 files, +709 / −197 |
+| `t20` | shader settings menu reads `Photon GAMS fix: by 6zero7` (original authors credited); ForgeGGTU compatibility documented | 4 files, +21 / −21 |
 
-The `shaders/` tree is the tested `t19` build. Everything outside `README.md`, `README.zh_CN.md`,
+The `shaders/` tree is the tested `t20` build. Everything outside `README.md`, `README.zh_CN.md`,
 `CHANGELOG.md`, the `docs/t*-code-changes.patch` files and `docs/logs/` is **byte-identical to the
-tested `t19` build** — no other file was touched.
+tested `t20` build** — no other file was touched.
 
 * Full per-file history: [CHANGELOG.md](CHANGELOG.md)
 * Development logs: [docs/logs/](docs/logs/) · overview: [docs/history-index.md](docs/history-index.md)
@@ -37,8 +39,28 @@ tested `t19` build** — no other file was touched.
 * `t16` on top of `t13`: [docs/t16-code-changes.patch](docs/t16-code-changes.patch)
 * `t17` on top of `t16`: [docs/t17-code-changes.patch](docs/t17-code-changes.patch)
 * `t18` on top of `t17`: [docs/t18-code-changes.patch](docs/t18-code-changes.patch)
-* `t19` on top of `t18` — **the update described here**: [docs/t19-code-changes.patch](docs/t19-code-changes.patch)
+* `t19` on top of `t18`: [docs/t19-code-changes.patch](docs/t19-code-changes.patch)
+* `t20` on top of `t19` — **the update described here**: [docs/t20-code-changes.patch](docs/t20-code-changes.patch)
 * 中文说明: [README.zh_CN.md](README.zh_CN.md)
+
+## What t20 changes (on top of t19)
+
+### Shader settings menu author credit
+
+The credit at the top-left of the Oculus shader settings screen now reads
+**`Photon GAMS fix: by 6zero7`** for every profile. The display option was renamed from `INFO` to
+`PACKINFO` in `shaders/settings.glsl`, `shaders/shaders.properties` and both language files, so the
+screen uses fresh `value.PACKINFO.*` entries instead of continuing to show the old
+`value.INFO.*` text. The comment keeps the original Photon author (SixthSurge) and the upstream
+Photon-GAMS contributors (SW-52, -Daytendo64-, OUdefie17, Arona74), and adds the fixed fork by
+6ZERO7. Only those four shader files change; no rendering code is touched.
+
+### Compatibility note
+
+During `t19` testing the pack was run together with **ForgeGGTU** (`resolutionscaler`)
+1.2.4+mc1.20.1 — temporal upscaling and frame generation — on Oculus 1.8.0 + Voxy 0.3.3 and worked;
+official Photon 1.4 did not manage this in the same setup. This is an observation from testing, not
+an intentional code change.
 
 ## What t19 adds (on top of t18)
 
@@ -254,7 +276,8 @@ The premultiplied-alpha path in this fork is what makes translucent textures and
 * Arona74  (Mod support, Transfer to new versions of Photon, Owner of the dev branch)
 * -Daytendo64- (Galaxy, Nebula, Shooting Stars, End Solar Flare settings)
 * sw-52 (More Tonemap Operators and settings, Fog settings, DOF settings)
-* The t12 fix set was developed and tested by the maintainer of this fork.
+* 6ZERO7 — maintainer of this fixed fork (top-left credit `by 6zero7`; comment `Fixed fork by 6ZERO7`).
+* The t12–t20 fix sets were developed and tested by 6ZERO7.
 
 ### Features
 

@@ -1,0 +1,78 @@
+--- a/shaders/settings.glsl
++++ b/shaders/settings.glsl
+@@ -978,7 +978,7 @@
+ //   Miscellaneous
+ // -----------------
+ 
+-  #define INFO 2 // [0 1 2 3 4]
++  #define PACKINFO 2 // [0 1 2 3 4]
+ 
+   #define DEBUG_VIEW_NONE 0
+   #define DEBUG_VIEW_SAMPLER 1
+--- a/shaders/shaders.properties
++++ b/shaders/shaders.properties
+@@ -1,12 +1,12 @@
+-profile.potato = INFO=4 shadowMapResolution=512  !SHADOW_PCF !SHADOW_COLOR !SHADOW_VPS !ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS !ENVIRONMENT_REFLECTIONS !GTAO !VL !AIR_FOG_COLORED_LIGHT_SHAFTS !WATER_WAVES !WATER_CAUSTICS !WATER_PARALLAX !COLORED_LIGHTS  TAAU
+-profile.low    = INFO=0 shadowMapResolution=1024  SHADOW_PCF !SHADOW_COLOR !SHADOW_VPS !ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS !ENVIRONMENT_REFLECTIONS !GTAO !VL !AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES !WATER_CAUSTICS !WATER_PARALLAX !COLORED_LIGHTS !TAAU
+-profile.medium = INFO=1 shadowMapResolution=2048  SHADOW_PCF !SHADOW_COLOR  SHADOW_VPS !ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS !ENVIRONMENT_REFLECTIONS !GTAO  VL !AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES !WATER_CAUSTICS !WATER_PARALLAX !COLORED_LIGHTS !TAAU
+-profile.high   = INFO=2 shadowMapResolution=2048  SHADOW_PCF  SHADOW_COLOR  SHADOW_VPS  ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS  ENVIRONMENT_REFLECTIONS  GTAO  VL !AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES !WATER_CAUSTICS  WATER_PARALLAX !COLORED_LIGHTS !TAAU
+-profile.ultra  = INFO=3 shadowMapResolution=4096  SHADOW_PCF  SHADOW_COLOR  SHADOW_VPS  ENTITY_SHADOWS  BLOCK_ENTITY_SHADOWS  ENVIRONMENT_REFLECTIONS  GTAO  VL  AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES  WATER_CAUSTICS  WATER_PARALLAX  COLORED_LIGHTS !TAAU
++profile.potato = PACKINFO=4 shadowMapResolution=512  !SHADOW_PCF !SHADOW_COLOR !SHADOW_VPS !ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS !ENVIRONMENT_REFLECTIONS !GTAO !VL !AIR_FOG_COLORED_LIGHT_SHAFTS !WATER_WAVES !WATER_CAUSTICS !WATER_PARALLAX !COLORED_LIGHTS  TAAU
++profile.low    = PACKINFO=0 shadowMapResolution=1024  SHADOW_PCF !SHADOW_COLOR !SHADOW_VPS !ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS !ENVIRONMENT_REFLECTIONS !GTAO !VL !AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES !WATER_CAUSTICS !WATER_PARALLAX !COLORED_LIGHTS !TAAU
++profile.medium = PACKINFO=1 shadowMapResolution=2048  SHADOW_PCF !SHADOW_COLOR  SHADOW_VPS !ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS !ENVIRONMENT_REFLECTIONS !GTAO  VL !AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES !WATER_CAUSTICS !WATER_PARALLAX !COLORED_LIGHTS !TAAU
++profile.high   = PACKINFO=2 shadowMapResolution=2048  SHADOW_PCF  SHADOW_COLOR  SHADOW_VPS  ENTITY_SHADOWS !BLOCK_ENTITY_SHADOWS  ENVIRONMENT_REFLECTIONS  GTAO  VL !AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES !WATER_CAUSTICS  WATER_PARALLAX !COLORED_LIGHTS !TAAU
++profile.ultra  = PACKINFO=3 shadowMapResolution=4096  SHADOW_PCF  SHADOW_COLOR  SHADOW_VPS  ENTITY_SHADOWS  BLOCK_ENTITY_SHADOWS  ENVIRONMENT_REFLECTIONS  GTAO  VL  AIR_FOG_COLORED_LIGHT_SHAFTS  WATER_WAVES  WATER_CAUSTICS  WATER_PARALLAX  COLORED_LIGHTS !TAAU
+ 
+ #--------------------------------------------------------------------------------------------------#
+ 
+-screen              = INFO <profile> <empty> <empty> [world] [lighting] [sky] [fog] [materials] [water] [post] [misc]
++screen              = PACKINFO <profile> <empty> <empty> [world] [lighting] [sky] [fog] [materials] [water] [post] [misc]
+ 
+ screen.world        = [weather] MOON_PHASE_AFFECTS_BRIGHTNESS <empty> <empty> WAVING_PLANTS WAVING_LEAVES WAVING_CLEAR_STRENGTH WAVING_RAIN_STRENGTH <empty> <empty> EDGE_HIGHLIGHT EDGE_HIGHLIGHT_SCALE <empty> <empty> SLANTED_RAIN RAIN_OPACITY DESERT_SANDSTORM SNOW_OPACITY <empty> <empty> WORLD_CURVATURE [world_curvature] <empty> <empty> END_GLOW END_GLOW_INTENSITY <empty> <empty> SEA_LEVEL
+ screen.lighting     = [shadows] [ao] [light_sources] SHADING_STRENGTH AO_IN_SUNLIGHT SH_SKYLIGHT <empty> COLORED_LIGHTS [colored_lights] <empty> HANDHELD_LIGHTING HANDHELD_LIGHTING_INTENSITY CLOUD_SHADOWS CLOUD_SHADOWS_INTENSITY CLOUD_SHADOW_RESOLUTION SSS_SHEEN SSS_INTENSITY SSS_DENSITY
+--- a/shaders/lang/en_US.lang
++++ b/shaders/lang/en_US.lang
+@@ -117,13 +117,13 @@
+ screen.end_ambient_color               = Ambient Color
+ screen.nether_color                    = Static Color
+ 
+-option.INFO                            = Photon GAMS
+-value.INFO.0                           = §eby OUdefie17
+-value.INFO.1                           = §aby OUdefie17
+-value.INFO.2                           = §bby OUdefie17
+-value.INFO.3                           = §dby OUdefie17
+-value.INFO.4                           = §6by OUdefie17
+-option.INFO.comment                    = Original shader by §bSixthSurge§r, Fork Contributors §aSW-52 §c-Daytendo64- §dOUdefie17 §eArona74
++option.PACKINFO                        = Photon GAMS fix
++value.PACKINFO.0                       = §eby 6zero7
++value.PACKINFO.1                       = §aby 6zero7
++value.PACKINFO.2                       = §bby 6zero7
++value.PACKINFO.3                       = §dby 6zero7
++value.PACKINFO.4                       = §6by 6zero7
++option.PACKINFO.comment                = Original shader by §bSixthSurge§r, Fork Contributors §aSW-52 §c-Daytendo64- §dOUdefie17 §eArona74, Fixed fork by §f6ZERO7
+ 
+ # World settings
+ 
+--- a/shaders/lang/zh_CN.lang
++++ b/shaders/lang/zh_CN.lang
+@@ -118,13 +118,13 @@
+ screen.end_ambient_color               = 末地环境光颜色
+ screen.nether_color                    = 下界基础颜色
+ 
+-option.INFO                            = Photon GAMS
+-value.INFO.0                           = §eby OUdefie17
+-value.INFO.1                           = §aby OUdefie17
+-value.INFO.2                           = §bby OUdefie17
+-value.INFO.3                           = §dby OUdefie17
+-value.INFO.4                           = §6by OUdefie17
+-option.INFO.comment                    = 原始着色器由 §bSixthSurge§r 制作，分支贡献者 §aSW-52 §c-Daytendo64- §dOUdefie17 §eArona74
++option.PACKINFO                        = Photon GAMS fix
++value.PACKINFO.0                       = §eby 6zero7
++value.PACKINFO.1                       = §aby 6zero7
++value.PACKINFO.2                       = §bby 6zero7
++value.PACKINFO.3                       = §dby 6zero7
++value.PACKINFO.4                       = §6by 6zero7
++option.PACKINFO.comment                = 原始着色器由 §bSixthSurge§r 制作，分支贡献者 §aSW-52 §c-Daytendo64- §dOUdefie17 §eArona74，修复分支由 §f6ZERO7 维护
+ 
+ # World settings
+ 

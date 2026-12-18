@@ -1,6 +1,6 @@
 <br>
 
-<h1 align = "center">Photon GAMS — fixed (t19) · 中文说明</h1>
+<h1 align = "center">Photon GAMS — fixed (t20) · 中文说明</h1>
 
 <p align = "center">基于 <a href="https://github.com/OUdefie17/Photon-GAMS">OUdefie17/Photon-GAMS</a> 的社区修复分支</p>
 
@@ -10,8 +10,9 @@ English: [README.md](README.md)
 
 这是 **社区修复分支（fork）**。上游
 [OUdefie17/Photon-GAMS](https://github.com/OUdefie17/Photon-GAMS) 最后一次推送停留在
-**2025-03-30**，本分支在其基础上继续维护，`main` 分支携带 **t19** 修复集：在 **t18** 的基础上
-移植了 Photon 1.4 的 LoD / Voxy 适配层；相对 `t18` 共改了 **38 个着色器文件**（25 个修改、
+**2025-03-30**，本分支在其基础上继续维护，`main` 分支携带 **t20** 修复集：在 **t19** 的
+Voxy / LoD 支持之上增加了 t20 的作者署名。`t20` 相对 `t19` 共改了 **4 个着色器文件**（2 个
+配置 + 2 个语言文件，+21 / −21 行）；`t19` 相对 `t18` 共改了 38 个着色器文件（25 个修改、
 13 个新增，+709 / −197 行）。
 
 | 版本 | 内容 | 规模 |
@@ -21,10 +22,11 @@ English: [README.md](README.md)
 | `t17` | 半透明不透明度只影响实体的半透明贴图 | 2 文件，+11 / −4 |
 | `t18` | 开启 Distant Horizons 后水面不再抖动 | 1 文件，+7 / −1 |
 | `t19` | 移植 Photon 1.4 的 Voxy LoD 支持，并修复测试中发现的三个问题 | 38 文件，+709 / −197 |
+| `t20` | 光影设置菜单左上角显示 `Photon GAMS fix: by 6zero7`（保留原作者与上游贡献者）；记录 ForgeGGTU 兼容性 | 4 文件，+21 / −21 |
 
-`shaders/` 目录是实测通过的 `t19` 构建。除 `README.md`、`README.zh_CN.md`、`CHANGELOG.md`、
+`shaders/` 目录是实测通过的 `t20` 构建。除 `README.md`、`README.zh_CN.md`、`CHANGELOG.md`、
 `docs/t*-code-changes.patch` 与 `docs/logs/` 这些文档文件外，仓库内容与实测通过的光影包
-**t19 逐字节一致**。
+**t20 逐字节一致**。
 
 * 逐文件改动记录：[CHANGELOG.md](CHANGELOG.md)
 * 开发日志：[docs/logs/](docs/logs/) · 版本总览：[docs/history-index.md](docs/history-index.md)
@@ -33,7 +35,25 @@ English: [README.md](README.md)
 * `t16` 相对 `t13`：[docs/t16-code-changes.patch](docs/t16-code-changes.patch)
 * `t17` 相对 `t16`：[docs/t17-code-changes.patch](docs/t17-code-changes.patch)
 * `t18` 相对 `t17`：[docs/t18-code-changes.patch](docs/t18-code-changes.patch)
-* `t19` 相对 `t18`（**就是本次更新**）：[docs/t19-code-changes.patch](docs/t19-code-changes.patch)
+* `t19` 相对 `t18`：[docs/t19-code-changes.patch](docs/t19-code-changes.patch)
+* `t20` 相对 `t19`（**就是本次更新**）：[docs/t20-code-changes.patch](docs/t20-code-changes.patch)
+
+## t20 改了什么（相对 t19）
+
+### 光影设置菜单署名
+
+Oculus 光影设置界面左上角的署名现在所有档位都显示 **`Photon GAMS fix: by 6zero7`**。为了避免
+Oculus 继续显示旧的 `value.INFO.*` 文本，显示选项从 `INFO` 改名为 `PACKINFO`，并同步修改
+`shaders/settings.glsl`、`shaders/shaders.properties` 与两个语言文件，让界面读取新的
+`value.PACKINFO.*` 条目。注释保留原 Photon 作者 SixthSurge 与上游 Photon-GAMS 贡献者
+（SW-52、-Daytendo64-、OUdefie17、Arona74），并追加修复分支的 6ZERO7。只改这四个文件，不改
+渲染代码。
+
+### 兼容性记录
+
+`t19` 测试期间曾与 **ForgeGGTU**（`resolutionscaler`）1.2.4+mc1.20.1 的时间超分/帧生成一起
+运行（Oculus 1.8.0 + Voxy 0.3.3），工作正常；同一环境下官方 Photon 1.4 未做到。这是一条测试
+观察记录，不是有意修改代码。
 
 ## t19 改了什么（相对 t18）
 
@@ -218,6 +238,7 @@ if (rainStrength > 0.05 && light_levels.y > 0.1
 ## 致谢与许可
 
 上游作者与贡献者：OUdefie17、Arona74、-Daytendo64-、sw-52，以及原始 Photon 作者 Sixthsurge。
+本修复分支维护者：6ZERO7（光影设置菜单左上角署名为 `by 6zero7`，注释中为 `Fixed fork by 6ZERO7`）。
 
 [LICENSE](LICENSE) 为 Photon 原作者 SixthSurge 的自定义许可，本仓库**原样保留**：允许修改与再分发，
 但**不得**在会给创作者带来经济收益的分享平台（Modrinth、CurseForge 等）发布本体或衍生作品，也不得售卖。

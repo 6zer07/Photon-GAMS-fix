@@ -9,14 +9,38 @@ The raw diffs are kept in
 [`docs/t13-code-changes.patch`](docs/t13-code-changes.patch) (`t12` → `t13`),
 [`docs/t16-code-changes.patch`](docs/t16-code-changes.patch) (`t13` → `t16`),
 [`docs/t17-code-changes.patch`](docs/t17-code-changes.patch) (`t16` → `t17`),
-[`docs/t18-code-changes.patch`](docs/t18-code-changes.patch) (`t17` → `t18`) and
-[`docs/t19-code-changes.patch`](docs/t19-code-changes.patch) (`t18` → `t19`); they apply **in order**
+[`docs/t18-code-changes.patch`](docs/t18-code-changes.patch) (`t17` → `t18`),
+[`docs/t19-code-changes.patch`](docs/t19-code-changes.patch) (`t18` → `t19`) and
+[`docs/t20-code-changes.patch`](docs/t20-code-changes.patch) (`t19` → `t20`); they apply **in order**
 with `git apply -p1` (or `patch -p1`) from the repository root.
 
 Per-version development logs live in [`docs/logs/`](docs/logs/); the overview is
 [`docs/history-index.md`](docs/history-index.md).
 
 ---
+
+## t20 — 2026-12-18
+
+**4 shader files (2 configuration + 2 language files), +21 / −21 lines** on top of `t19`. Signs the
+top-left credit as `Photon GAMS fix: by 6zero7` while keeping the original Photon and upstream
+Photon-GAMS credits.
+
+### Changed
+
+* **Shader settings menu author credit.** The top-left credit in the Oculus shader settings screen
+  now reads `Photon GAMS fix: by 6zero7` for every profile. The display option was renamed from
+  `INFO` to `PACKINFO` in `shaders/settings.glsl`, `shaders/shaders.properties` and both language
+  files, so Oculus uses fresh `value.PACKINFO.*` entries instead of continuing to show the old
+  `value.INFO.*` text. The comment keeps the original Photon author (SixthSurge) and upstream
+  Photon-GAMS contributors (SW-52, -Daytendo64-, OUdefie17, Arona74), and adds the fixed fork by
+  6ZERO7. Only these four files change; rendering code is untouched.
+
+### Compatibility note
+
+* **ForgeGGTU (`resolutionscaler`) 1.2.4+mc1.20.1 works** with this pack line, including temporal
+  upscaling and frame generation, on Oculus 1.8.0 + Voxy 0.3.3; official Photon 1.4 did not manage
+  this in the same setup. This is a tested compatibility note (observed during `t19` testing), not
+  an intentional code change.
 
 ## t19 — 2026-12-15
 
