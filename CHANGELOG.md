@@ -10,14 +10,55 @@ The raw diffs are kept in
 [`docs/t16-code-changes.patch`](docs/t16-code-changes.patch) (`t13` → `t16`),
 [`docs/t17-code-changes.patch`](docs/t17-code-changes.patch) (`t16` → `t17`),
 [`docs/t18-code-changes.patch`](docs/t18-code-changes.patch) (`t17` → `t18`),
-[`docs/t19-code-changes.patch`](docs/t19-code-changes.patch) (`t18` → `t19`) and
-[`docs/t20-code-changes.patch`](docs/t20-code-changes.patch) (`t19` → `t20`); they apply **in order**
+[`docs/t19-code-changes.patch`](docs/t19-code-changes.patch) (`t18` → `t19`),
+[`docs/t20-code-changes.patch`](docs/t20-code-changes.patch) (`t19` → `t20`) and
+[`docs/t21-code-changes.patch`](docs/t21-code-changes.patch) (`t20` → `t21`); they apply **in order**
 with `git apply -p1` (or `patch -p1`) from the repository root.
 
 Per-version development logs live in [`docs/logs/`](docs/logs/); the overview is
 [`docs/history-index.md`](docs/history-index.md).
 
 ---
+
+## t21 — 2026-12-28
+
+**7 shader files (4 modified, 3 new), +231 / −14 lines** on top of `t20`. Renders Create 6.0.8
+interaction geometry that is submitted after Photon's deferred shading: Ponder selection boxes,
+connection hints, dust particles and deployed schematic previews.
+
+### Added
+
+* **Create outline detection.** `include/misc/create_outline.glsl` identifies Ponder/Outliner
+  selection frames and hover icons from fullbright atlas sprites. The matching does not depend on
+  the five fixed vertex colours of the first test; white, animated and network-generated
+  selection colours are covered. Matched quads are written to `colortex13` and composited by
+  `c1_blend_layers`.
+* **Create connection dust.** `include/misc/create_dust.glsl` recognizes belt-connector, frogport,
+  postbox, ejector, coupling and wand-of-symmetry dust using held-item IDs 9901–9903 and the
+  vanilla dust brightness range. Matched white opaque dust uses the live hardware depth test and
+  writes a premultiplied result to the translucent layer.
+* **Schematic previews.** `include/misc/create_schematic.glsl` plus item ID 9904
+  (`create:schematic`) render deployed building previews in the terrain solid/translucent and
+  entity translucent paths. Previews keep their texture, biome tint and face shading at 82%
+  opacity.
+
+### Changed
+
+* `program/gbuffers_all_solid.fsh`, `program/gbuffers_all_translucent.fsh` and
+  `shaders/shaders.properties` add `colortex13` outputs and separate blending for the entity/terrain
+  passes; normal entities and terrain write zero alpha to preserve existing layers.
+* `item.properties` adds the Create item mappings used by the dust and schematic paths.
+
+### Limits
+
+* Detection is heuristic: it uses atlas samples, vertex colour/lightmap, render-stage and held
+  item, because shaders cannot read Create's resource paths or render types. Other mods using the
+  same textures or colours can collide.
+* Block-entity models with standalone textures and Flywheel-only models may not appear in
+  schematic previews; the extra terrain/entity outputs have a bandwidth cost.
+* Detailed development notes and verification: [t21](docs/logs/t21.md) and
+  [t21-test1](docs/logs/t21-test1.md), [t21-test2](docs/logs/t21-test2.md),
+  [t21-test3](docs/logs/t21-test3.md).
 
 ## t20 — 2026-12-18
 

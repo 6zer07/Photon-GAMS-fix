@@ -11,26 +11,31 @@
 
 #include "/include/global.glsl"
 
+#if defined PROGRAM_GBUFFERS_ENTITIES || (defined PROGRAM_GBUFFERS_TERRAIN && defined MC_RENDER_STAGE_NONE)
+#define CREATE_OVERLAY_TARGET
+#endif
+
 layout (location = 0) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
+#if !defined CREATE_OVERLAY_TARGET || defined NORMAL_MAPPING || defined SPECULAR_MAPPING || (defined POM && defined POM_SHADOW)
 layout (location = 1) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
+#endif
 
 #ifdef PROGRAM_GBUFFERS_HAND
 layout (location = 2) out vec4 overlay_clear;     // Clear the block-breaking overlay / glint where the hand is drawn
 layout (location = 3) out vec4 translucent_clear; // Clear the translucent overlay where the hand is drawn
-#endif
-
-/* RENDERTARGETS: 1 */
-
-#ifdef NORMAL_MAPPING
-/* RENDERTARGETS: 1,2 */
-#endif
-
-#ifdef SPECULAR_MAPPING
-/* RENDERTARGETS: 1,2 */
-#endif
-
-#ifdef PROGRAM_GBUFFERS_HAND
 /* RENDERTARGETS: 1,2,3,13 */
+#elif defined CREATE_OVERLAY_TARGET
+#if defined NORMAL_MAPPING || defined SPECULAR_MAPPING || (defined POM && defined POM_SHADOW)
+layout (location = 2) out vec4 create_overlay;
+/* RENDERTARGETS: 1,2,13 */
+#else
+layout (location = 1) out vec4 create_overlay;
+/* RENDERTARGETS: 1,13 */
+#endif
+#elif defined NORMAL_MAPPING || defined SPECULAR_MAPPING
+/* RENDERTARGETS: 1,2 */
+#else
+/* RENDERTARGETS: 1 */
 #endif
 
 in vec2 uv;
@@ -97,6 +102,11 @@ uniform float rainStrength;
 #if defined PROGRAM_GBUFFERS_ENTITIES
 uniform int entityId;
 uniform vec4 entityColor;
+#include "/include/misc/create_outline.glsl"
+#endif
+
+#if defined CREATE_OVERLAY_TARGET && defined MC_RENDER_STAGE_NONE
+#include "/include/misc/create_schematic.glsl"
 #endif
 
 #if defined PROGRAM_GBUFFERS_PARTICLES
@@ -226,6 +236,24 @@ void main() {
 	if (clamp01(coord) != coord) { discard; return; }
 #endif
 
+#if defined CREATE_OVERLAY_TARGET && defined MC_RENDER_STAGE_NONE
+	// The preview arrives after deferred shading. Route it to c1 before
+	// parallax mapping, which expects world block data absent on these quads.
+	if (is_create_schematic(material_mask)) {
+		vec4 preview = texture(gtexture, uv, lod_bias) * tint;
+		if (preview.a < 0.1) discard;
+		create_overlay = create_schematic_color(preview, tbn[2]);
+		gbuffer_data_0 = vec4(0.0, 0.0, 0.5, 1.0);
+#if defined NORMAL_MAPPING || defined SPECULAR_MAPPING || (defined POM && defined POM_SHADOW)
+		gbuffer_data_1 = vec4(0.0);
+#endif
+		return;
+	}
+#ifdef PROGRAM_GBUFFERS_TERRAIN
+	create_overlay = vec4(0.0);
+#endif
+#endif
+
 	bool parallax_shadow = false;
 	float dither = interleaved_gradient_noise(gl_FragCoord.xy, frameCounter);
 
@@ -269,8 +297,12 @@ void main() {
 #endif
 
 #if defined PROGRAM_GBUFFERS_ENTITIES
+	// Deferred shading is already over when Ponder draws. Send only these
+	// quads to c1 as well. Zero alpha preserves the layer for normal entities.
+	bool create_selection = is_create_outline(light_levels, material_mask);
+	create_overlay = create_selection ? create_outline_color(base_color) : vec4(0.0);
 	if (material_mask == 102) base_color = vec4(1.0);
-	if (base_color.a < alphaTestRef && material_mask != 101) { discard; return; } // Save transparent quad in boats, which masks out water
+	if (base_color.a < (create_selection ? 0.01 : alphaTestRef) && material_mask != 101) { discard; return; } // Save transparent quad in boats, which masks out water
 #elif !defined PROGRAM_GBUFFERS_TERRAIN_SOLID
 	if (base_color.a < alphaTestRef) { discard; return; }
 #endif
@@ -286,7 +318,7 @@ void main() {
 	// Their alpha is often low (wings, cloth, ...), so at low values they stay nearly invisible.
 	// Blocks (glass, ice, banners) are NOT affected and keep the fixed pre-t13 behaviour.
 #if defined PROGRAM_GBUFFERS_ENTITIES
-	float dither_alpha = mix(base_color.a, 1.0, TRANSLUCENT_ALPHA);
+	float dither_alpha = create_selection ? 1.0 : mix(base_color.a, 1.0, TRANSLUCENT_ALPHA);
 #else
 	float dither_alpha = base_color.a < 1.0 ? base_color.a * 0.75 : 1.0;
 #endif

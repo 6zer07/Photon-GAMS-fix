@@ -1,6 +1,6 @@
 <br><br>
 
-<h1 align = "center">Photon GAMS — fixed (t20)</h1>
+<h1 align = "center">Photon GAMS — fixed (t21)</h1>
 
 <p align = "center">A gameplay-focused shader pack for Minecraft, community-fixed fork of
 <a href="https://github.com/OUdefie17/Photon-GAMS">OUdefie17/Photon-GAMS</a></p>
@@ -14,10 +14,11 @@ This repository is a **community-fixed fork**. It continues
 2025-03-30), which in turn is based on [sw-52/gluon](https://github.com/sw-52/gluon) and
 [sixthsurge/photon](https://github.com/sixthsurge/photon).
 
-This fork's `main` branch carries the **t20** fix set: the `t19` Voxy / LoD support plus the `t20`
-author-signature update. `t20` changes **4 shader files** (2 configuration + 2 language files; +21 / −21 lines)
-on top of `t19`; `t19` changed 38 shader files on top of `t18` (25 modified, 13 new; +709 / −197
-lines).
+This fork's `main` branch carries the **t21** fix set: the `t19` Voxy / LoD support, the `t20`
+author-signature update and the `t21` Create 6.0.8 interaction-rendering fixes. `t21` changes
+**7 shader files** (4 modified, 3 new; +231 / −14 lines) on top of `t20`; `t20` changed 4 shader
+files on top of `t19` (2 configuration + 2 language files; +21 / −21 lines); `t19` changed 38
+shader files on top of `t18` (25 modified, 13 new; +709 / −197 lines).
 
 | version | what | size |
 | --- | --- | --- |
@@ -27,10 +28,11 @@ lines).
 | `t18` | water no longer shimmers with Distant Horizons | 1 file, +7 / −1 |
 | `t19` | Voxy LoD support backported from Photon 1.4, plus fixes found while testing it | 38 files, +709 / −197 |
 | `t20` | shader settings menu reads `Photon GAMS fix: by 6zero7` (original authors credited); ForgeGGTU compatibility documented | 4 files, +21 / −21 |
+| `t21` | Create 6.0.8 selection boxes, connection hints, dust particles and schematic previews after deferred shading | 7 files, +231 / −14 |
 
-The `shaders/` tree is the tested `t20` build. Everything outside `README.md`, `README.zh_CN.md`,
+The `shaders/` tree is the tested `t21` build. Everything outside `README.md`, `README.zh_CN.md`,
 `CHANGELOG.md`, the `docs/t*-code-changes.patch` files and `docs/logs/` is **byte-identical to the
-tested `t20` build** — no other file was touched.
+tested `t21` build** — no other file was touched.
 
 * Full per-file history: [CHANGELOG.md](CHANGELOG.md)
 * Development logs: [docs/logs/](docs/logs/) · overview: [docs/history-index.md](docs/history-index.md)
@@ -40,8 +42,37 @@ tested `t20` build** — no other file was touched.
 * `t17` on top of `t16`: [docs/t17-code-changes.patch](docs/t17-code-changes.patch)
 * `t18` on top of `t17`: [docs/t18-code-changes.patch](docs/t18-code-changes.patch)
 * `t19` on top of `t18`: [docs/t19-code-changes.patch](docs/t19-code-changes.patch)
-* `t20` on top of `t19` — **the update described here**: [docs/t20-code-changes.patch](docs/t20-code-changes.patch)
+* `t20` on top of `t19`: [docs/t20-code-changes.patch](docs/t20-code-changes.patch)
+* `t21` on top of `t20` — **the update described here**: [docs/t21-code-changes.patch](docs/t21-code-changes.patch)
 * 中文说明: [README.zh_CN.md](README.zh_CN.md)
+
+## What t21 adds (on top of t20)
+
+### Create 6.0.8 interaction rendering
+
+Create's Ponder `Outliner`, connection prompts and schematic previews are submitted during Forge's
+`AFTER_PARTICLES` hook, after Photon's deferred shading has already finished. `t21` routes the
+matched geometry through the existing `colortex13` layer, which `c1_blend_layers` composites into
+the scene:
+
+* `include/misc/create_outline.glsl` recognizes Ponder selection frames and hover icons from
+  fullbright atlas sprites (including white, animated and network-generated colours).
+  `gbuffers_all_solid.fsh` and `gbuffers_all_translucent.fsh` output them to `colortex13` with
+  separate blend rules; normal entity and terrain output writes zero alpha to preserve the layer.
+* `include/misc/create_dust.glsl` and item IDs 9901–9903 identify Create belt-connector, frogport,
+  postbox, ejector, coupling and wand dust in the particle path. Matched white opaque dust uses the
+  live hardware depth test and writes a premultiplied result to the translucent layer.
+* `item.properties` maps `create:schematic` to 9904; `include/misc/create_schematic.glsl` and the
+  terrain/translucent programs render deployed building previews with their original texture,
+  biome tint and face shading at 82% alpha. Depth testing stays enabled and previews do not add
+  refraction.
+
+`shaders.properties` adds the extra `colortex13` blend targets for the entity and terrain passes.
+The matching is heuristic (atlas samples, vertex colour/lightmap and held item; the shader cannot
+see Create's resource paths or render types), so another mod can collide with the same textures or
+colours; block-entity and Flywheel-only schematic parts may be missing, and the extra outputs add
+bandwidth. See [docs/logs/t21.md](docs/logs/t21.md), the three t21-test logs and the
+[G1–G10 checklist](docs/logs/regression-checklist.md).
 
 ## What t20 changes (on top of t19)
 
@@ -277,7 +308,7 @@ The premultiplied-alpha path in this fork is what makes translucent textures and
 * -Daytendo64- (Galaxy, Nebula, Shooting Stars, End Solar Flare settings)
 * sw-52 (More Tonemap Operators and settings, Fog settings, DOF settings)
 * 6ZERO7 — maintainer of this fixed fork (top-left credit `by 6zero7`; comment `Fixed fork by 6ZERO7`).
-* The t12–t20 fix sets were developed and tested by 6ZERO7.
+* The t12–t21 fix sets were developed and tested by 6ZERO7.
 
 ### Features
 

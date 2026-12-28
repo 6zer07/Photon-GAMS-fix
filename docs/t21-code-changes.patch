@@ -1,0 +1,355 @@
+--- /dev/null
++++ b/shaders/include/misc/create_dust.glsl
+@@ -1,0 +1,38 @@
++#ifndef INCLUDE_MISC_CREATE_DUST
++#define INCLUDE_MISC_CREATE_DUST
++
++#ifndef INCLUDE_LIGHTING_HANDHELD_LIGHTING
++uniform int heldItemId;
++uniform int heldItemId2;
++#endif
++
++// Vanilla DustParticleBase scales all channels by [0.6, 1], then each
++// independently by [0.8, 1]. Allow for conversion to 8-bit vertex colors.
++bool matches_create_dust(vec3 rgb, vec3 source) {
++	vec3 ratio = (rgb + 0.5 / 255.0) / source;
++	float lo = min_of(ratio);
++	float hi = max_of(ratio);
++	return lo >= 0.47 && hi <= 1.01 && lo >= 0.8 * hi - 0.013;
++}
++
++vec3 create_dust_color(vec4 vertex_color) {
++	if (vertex_color.a < 0.99) return vec3(0.0);
++	if (heldItemId == 9901 || heldItemId2 == 9901) {
++		const vec3 valid = vec3(0.3, 0.9, 0.5);
++		const vec3 invalid = vec3(0.9, 0.3, 0.5);
++		if (matches_create_dust(vertex_color.rgb, valid)) return valid;
++		if (matches_create_dust(vertex_color.rgb, invalid)) return invalid;
++	}
++	if (heldItemId == 9902) {
++		const vec3 valid = vec3(158, 222, 115) / 255.0;
++		const vec3 invalid = vec3(255, 113, 113) / 255.0;
++		if (matches_create_dust(vertex_color.rgb, valid)) return valid;
++		if (matches_create_dust(vertex_color.rgb, invalid)) return invalid;
++	}
++	if (heldItemId == 9903 || heldItemId2 == 9903) {
++		if (matches_create_dust(vertex_color.rgb, vec3(1.0))) return vec3(1.0);
++	}
++	return vec3(0.0);
++}
++
++#endif
+--- /dev/null
++++ b/shaders/include/misc/create_outline.glsl
+@@ -1,0 +1,51 @@
++#ifndef INCLUDE_MISC_CREATE_OUTLINE
++#define INCLUDE_MISC_CREATE_OUTLINE
++
++#include "/include/utility/color.glsl"
++
++#ifdef MC_RENDER_STAGE_ENTITIES
++uniform int renderStage;
++#endif
++
++// Create 6.0.8 draws Ponder's fullbright quads at AFTER_PARTICLES. The tint
++// can be white, animated or generated from a network ID. Identify the shared
++// sprites instead. The shader doesn't get the RenderType or resource name.
++bool is_create_outline(vec2 lightmap, uint mask) {
++	if (mask != 0u || min(lightmap.x, lightmap.y) < 0.99) return false;
++#ifdef MC_RENDER_STAGE_ENTITIES
++	if (renderStage == MC_RENDER_STAGE_ENTITIES) return false;
++#endif
++
++	ivec2 size = textureSize(gtexture, 0);
++	if (size == ivec2(256)) {
++		// ValueBox hover frames use RenderType.text with Create's icons.png.
++		// Check the plus sign in the first tile, not arbitrary white glyphs.
++		vec4 ink = vec4(vec3(226.0 / 255.0), 1.0);
++		return all(lessThan(abs(texelFetch(gtexture, ivec2(8, 4), 0) - ink), vec4(0.002)))
++		    && all(lessThan(abs(texelFetch(gtexture, ivec2(4, 8), 0) - ink), vec4(0.002)))
++		    && texelFetch(gtexture, ivec2(4, 4), 0).a == 0.0;
++	}
++	if (size != ivec2(16)) return false;
++
++	vec4 a = texelFetch(gtexture, ivec2(0, 0), 0);
++	vec4 b = texelFetch(gtexture, ivec2(12, 2), 0);
++	vec4 c = texelFetch(gtexture, ivec2(9, 8), 0);
++	if (a == vec4(1.0) && b == vec4(1.0) && c == vec4(1.0)) return true; // Ponder blank.png
++
++	// Alpha samples from Create's masks. Ignore RGB in fully transparent texels.
++	if (min_of(a.rgb) < 0.91) return false;
++	ivec3 alpha = ivec3(round(vec3(a.a, b.a, c.a) * 255.0));
++	return alpha == ivec3(91, 91, 0)      // glue
++	    || alpha == ivec3(58, 28, 58)     // checkerboard
++	    || alpha == ivec3(101, 128, 101)  // highlighted_checkerboard
++	    || alpha == ivec3(51, 51, 30)     // thin_checkerboard
++	    || alpha == ivec3(128, 128, 0)    // cutout_checkerboard
++	    || (alpha == ivec3(255, 0, 255) && ivec3(round(a.rgb * 255.0)) == ivec3(234)); // selection
++}
++
++// Straight alpha. Both entity programs use SRC_ALPHA on colortex13.
++vec4 create_outline_color(vec4 color) {
++	return vec4(srgb_eotf_inv(color.rgb) * rec709_to_working_color, color.a);
++}
++
++#endif
+--- /dev/null
++++ b/shaders/include/misc/create_schematic.glsl
+@@ -1,0 +1,37 @@
++#ifndef INCLUDE_MISC_CREATE_SCHEMATIC
++#define INCLUDE_MISC_CREATE_SCHEMATIC
++
++#include "/include/utility/color.glsl"
++
++#ifndef INCLUDE_LIGHTING_HANDHELD_LIGHTING
++uniform int heldItemId;
++#endif
++#if !defined MC_RENDER_STAGE_ENTITIES || !(defined PROGRAM_GBUFFERS_ENTITIES || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT)
++uniform int renderStage;
++#endif
++#if defined PROGRAM_GBUFFERS_ENTITIES || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT
++uniform ivec2 atlasSize;
++#endif
++
++// SchematicHandler renders the deployed structure from the main hand during
++// AFTER_PARTICLES. Oculus has left the chunk passes and reset the phase to NONE.
++bool is_create_schematic(uint mask) {
++	if (heldItemId != 9904 || renderStage != MC_RENDER_STAGE_NONE || mask != 0u) return false;
++#if defined PROGRAM_GBUFFERS_ENTITIES || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT
++	// Block entity renderers may submit parts from the block atlas. Leave
++	// text, selection sprites and standalone entity textures alone.
++	return atlasSize.x > 0 && atlasSize == textureSize(gtexture, 0);
++#else
++	return true;
++#endif
++}
++
++// Preview geometry has no reliable world lighting. Use the transformed
++// face normal for contrast, keeping the original texture and biome tint.
++vec4 create_schematic_color(vec4 base, vec3 normal) {
++	float shade = 0.72 + 0.28 * normal.y + 0.10 * abs(normal.z);
++	vec3 color = srgb_eotf_inv(base.rgb) * rec709_to_working_color;
++	return vec4(color * shade, base.a * 0.82);
++}
++
++#endif
+--- a/shaders/item.properties
++++ b/shaders/item.properties
+@@ -3,6 +3,16 @@
+ #-------------------------------------------------------------------------------
+ 
+ #if MC_VERSION >= 11300
++
++# Create placement guides. IDs below 10000 leave the hand's material mask at zero.
++item.9901 = create:belt_connector
++item.9902 = create:package_frogport create:weighted_ejector create:wrench \
++create:white_postbox create:orange_postbox create:magenta_postbox create:light_blue_postbox \
++create:yellow_postbox create:lime_postbox create:pink_postbox create:gray_postbox \
++create:light_gray_postbox create:cyan_postbox create:purple_postbox create:blue_postbox \
++create:brown_postbox create:green_postbox create:red_postbox create:black_postbox
++item.9903 = create:minecart_coupling create:wand_of_symmetry
++item.9904 = create:schematic
+ 
+ # -------------------------------------
+ #   10001-10031 - Miscellaneous items
+--- a/shaders/program/gbuffers_all_solid.fsh
++++ b/shaders/program/gbuffers_all_solid.fsh
+@@ -11,26 +11,31 @@
+ 
+ #include "/include/global.glsl"
+ 
++#if defined PROGRAM_GBUFFERS_ENTITIES || (defined PROGRAM_GBUFFERS_TERRAIN && defined MC_RENDER_STAGE_NONE)
++#define CREATE_OVERLAY_TARGET
++#endif
++
+ layout (location = 0) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
++#if !defined CREATE_OVERLAY_TARGET || defined NORMAL_MAPPING || defined SPECULAR_MAPPING || (defined POM && defined POM_SHADOW)
+ layout (location = 1) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
++#endif
+ 
+ #ifdef PROGRAM_GBUFFERS_HAND
+ layout (location = 2) out vec4 overlay_clear;     // Clear the block-breaking overlay / glint where the hand is drawn
+ layout (location = 3) out vec4 translucent_clear; // Clear the translucent overlay where the hand is drawn
++/* RENDERTARGETS: 1,2,3,13 */
++#elif defined CREATE_OVERLAY_TARGET
++#if defined NORMAL_MAPPING || defined SPECULAR_MAPPING || (defined POM && defined POM_SHADOW)
++layout (location = 2) out vec4 create_overlay;
++/* RENDERTARGETS: 1,2,13 */
++#else
++layout (location = 1) out vec4 create_overlay;
++/* RENDERTARGETS: 1,13 */
+ #endif
+-
++#elif defined NORMAL_MAPPING || defined SPECULAR_MAPPING
++/* RENDERTARGETS: 1,2 */
++#else
+ /* RENDERTARGETS: 1 */
+-
+-#ifdef NORMAL_MAPPING
+-/* RENDERTARGETS: 1,2 */
+-#endif
+-
+-#ifdef SPECULAR_MAPPING
+-/* RENDERTARGETS: 1,2 */
+-#endif
+-
+-#ifdef PROGRAM_GBUFFERS_HAND
+-/* RENDERTARGETS: 1,2,3,13 */
+ #endif
+ 
+ in vec2 uv;
+@@ -97,6 +102,11 @@
+ #if defined PROGRAM_GBUFFERS_ENTITIES
+ uniform int entityId;
+ uniform vec4 entityColor;
++#include "/include/misc/create_outline.glsl"
++#endif
++
++#if defined CREATE_OVERLAY_TARGET && defined MC_RENDER_STAGE_NONE
++#include "/include/misc/create_schematic.glsl"
+ #endif
+ 
+ #if defined PROGRAM_GBUFFERS_PARTICLES
+@@ -226,6 +236,24 @@
+ 	if (clamp01(coord) != coord) { discard; return; }
+ #endif
+ 
++#if defined CREATE_OVERLAY_TARGET && defined MC_RENDER_STAGE_NONE
++	// The preview arrives after deferred shading. Route it to c1 before
++	// parallax mapping, which expects world block data absent on these quads.
++	if (is_create_schematic(material_mask)) {
++		vec4 preview = texture(gtexture, uv, lod_bias) * tint;
++		if (preview.a < 0.1) discard;
++		create_overlay = create_schematic_color(preview, tbn[2]);
++		gbuffer_data_0 = vec4(0.0, 0.0, 0.5, 1.0);
++#if defined NORMAL_MAPPING || defined SPECULAR_MAPPING || (defined POM && defined POM_SHADOW)
++		gbuffer_data_1 = vec4(0.0);
++#endif
++		return;
++	}
++#ifdef PROGRAM_GBUFFERS_TERRAIN
++	create_overlay = vec4(0.0);
++#endif
++#endif
++
+ 	bool parallax_shadow = false;
+ 	float dither = interleaved_gradient_noise(gl_FragCoord.xy, frameCounter);
+ 
+@@ -269,8 +297,12 @@
+ #endif
+ 
+ #if defined PROGRAM_GBUFFERS_ENTITIES
++	// Deferred shading is already over when Ponder draws. Send only these
++	// quads to c1 as well. Zero alpha preserves the layer for normal entities.
++	bool create_selection = is_create_outline(light_levels, material_mask);
++	create_overlay = create_selection ? create_outline_color(base_color) : vec4(0.0);
+ 	if (material_mask == 102) base_color = vec4(1.0);
+-	if (base_color.a < alphaTestRef && material_mask != 101) { discard; return; } // Save transparent quad in boats, which masks out water
++	if (base_color.a < (create_selection ? 0.01 : alphaTestRef) && material_mask != 101) { discard; return; } // Save transparent quad in boats, which masks out water
+ #elif !defined PROGRAM_GBUFFERS_TERRAIN_SOLID
+ 	if (base_color.a < alphaTestRef) { discard; return; }
+ #endif
+@@ -286,7 +318,7 @@
+ 	// Their alpha is often low (wings, cloth, ...), so at low values they stay nearly invisible.
+ 	// Blocks (glass, ice, banners) are NOT affected and keep the fixed pre-t13 behaviour.
+ #if defined PROGRAM_GBUFFERS_ENTITIES
+-	float dither_alpha = mix(base_color.a, 1.0, TRANSLUCENT_ALPHA);
++	float dither_alpha = create_selection ? 1.0 : mix(base_color.a, 1.0, TRANSLUCENT_ALPHA);
+ #else
+ 	float dither_alpha = base_color.a < 1.0 ? base_color.a * 0.75 : 1.0;
+ #endif
+--- a/shaders/program/gbuffers_all_translucent.fsh
++++ b/shaders/program/gbuffers_all_translucent.fsh
+@@ -128,6 +128,7 @@
+ 
+ #if defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT
+ uniform vec4 entityColor;
++#include "/include/misc/create_outline.glsl"
+ #endif
+ 
+ // ------------
+@@ -169,6 +170,14 @@
+ #include "/include/utility/encoding.glsl"
+ #include "/include/utility/fast_math.glsl"
+ #include "/include/utility/space_conversion.glsl"
++
++#ifdef PROGRAM_GBUFFERS_PARTICLES
++#include "/include/misc/create_dust.glsl"
++#endif
++
++#if defined MC_RENDER_STAGE_NONE && (defined PROGRAM_GBUFFERS_WATER || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT)
++#include "/include/misc/create_schematic.glsl"
++#endif
+ 
+ #ifdef CLOUD_SHADOWS
+ #include "/include/lighting/cloud_shadows.glsl"
+@@ -370,6 +379,34 @@
+ 	if (clamp01(coord) != coord) discard;
+ #endif
+ 
++#if defined MC_RENDER_STAGE_NONE && (defined PROGRAM_GBUFFERS_WATER || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT)
++	if (is_create_schematic(material_mask)) {
++		vec4 preview = texture(gtexture, uv, lod_bias) * tint;
++		if (preview.a < 0.01) discard;
++		fragment_color = create_schematic_color(preview, tbn[2]);
++#ifdef PROGRAM_GBUFFERS_WATER
++		refraction_data = vec4(0.0);
++#endif
++		return;
++	}
++#endif
++
++#ifdef PROGRAM_GBUFFERS_PARTICLES
++	// Mixed ordering draws opaque dust BEFORE Oculus copies depthtex1. Use
++	// the live hardware depth test on these quads, not the previous depth copy.
++	vec3 guide = create_dust_color(tint);
++	if (guide != vec3(0.0)) {
++		vec4 sprite = textureLod(gtexture, uv, 0.0);
++		if (min_of(sprite.rgb) > 0.99 && sprite.a > 0.99) {
++			// Keep the gaps in vanilla's dust sprites and their slight flicker.
++			float alpha = sprite.a * tint.a;
++			vec3 rgb = srgb_eotf_inv(mix(tint.rgb, guide, 0.75)) * rec709_to_working_color;
++			fragment_color = vec4(rgb * alpha, alpha);
++			return;
++		}
++	}
++#endif
++
+ 	// Space conversions
+ 
+ 	float depth0 = gl_FragCoord.z;
+@@ -483,6 +520,14 @@
+ #endif
+ 
+ #if defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT
++		// Ponder faces use this path when separate entity draws are enabled.
++		// The entity opacity slider must not erase a tool's selection.
++		if (is_create_outline(light_levels, material_mask)) {
++			if (fragment_color.a < 0.01) discard;
++			fragment_color = create_outline_color(fragment_color);
++			return;
++		}
++
+ 		// Lightning (old versions)
+ 		if (material_mask == 102) fragment_color = vec4(1.0);
+ 
+--- a/shaders/shaders.properties
++++ b/shaders/shaders.properties
+@@ -503,6 +503,7 @@
+ blend.gbuffers_spidereyes            = off
+ blend.gbuffers_skytextured           = off
+ blend.gbuffers_terrain               = off
++blend.gbuffers_terrain_solid         = off
+ blend.gbuffers_textured              = off
+ blend.gbuffers_block_translucent     = off
+ blend.gbuffers_entities_translucent  = off
+@@ -525,6 +526,9 @@
+ blend.gbuffers_weather.colortex13               = ONE ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
+ blend.gbuffers_hand_water.colortex13            = SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
+ blend.gbuffers_textured.colortex13              = ONE ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
++blend.gbuffers_entities.colortex13              = SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
++blend.gbuffers_terrain.colortex13               = SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
++blend.gbuffers_terrain_solid.colortex13         = SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
+ blend.gbuffers_entities_translucent.colortex13  = SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
+ blend.gbuffers_block_translucent.colortex13     = SRC_ALPHA ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA
+ blend.gbuffers_particles.colortex13             = ONE ONE_MINUS_SRC_ALPHA ONE ONE_MINUS_SRC_ALPHA

@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | v 系列 | …–2026-08-20 | v1–v12（本地只剩 `Photon-GAMS-main-complementary-puddles-v12.zip` 这个名字） | 某 bug 修不好 → 放弃 |
 | t 系列第一轮 | 2026-08-21 – 2026-09-12 | t1 – t20（t5 / t9 / t12 / t12c / t20 有包） | t12 → t20 围绕“模组覆盖层发黑”失败 → 放弃 |
-| t 系列第二轮 | 2026-10-17 – | t13 / t14 / t16 / t17 / t18 / t19 / t20（t15 作废） | 当前主干 |
+| t 系列第二轮 | 2026-10-17 – | t13 / t14 / t16 / t17 / t18 / t19 / t20 / t21（t15 作废） | 当前主干 |
 
 判定依据：`-t5.zip` 相对上游 `main` **只改 11 个文件、零新增零删除**，且不含 v12 的
 `complementary_noise.png` 与 `c1/c15/material` 改动 → t 系列是回到干净 `main` 重新起线；
@@ -28,6 +28,7 @@
 | **t18** | 11/18 | 开启 Distant Horizons 后水面不再抖动（顶面 TBN 固定，对齐 Photon 1.4） | [t18](logs/t18.md) |
 | **t19** | 12/15 | 移植 Photon 1.4 的 LoD/Voxy 适配层；修白天空、Voxy 补丁编译与切换光影包后 LoD 消失 | [t19](logs/t19.md) |
 | **t20** | 12/18 | 光影设置菜单左上角改为 `Photon GAMS fix: by 6zero7`（`INFO` → `PACKINFO`，保留原作者与上游贡献者）；记录 ForgeGGTU 帧生成兼容性 | [t20](logs/t20.md) |
+| **t21** | 12/28 | Create 6.0.8 的 Ponder 选框/连接提示、粉尘和已录入建筑蓝图预览；在 deferred 之后写入 `colortex13` 合成 | [t21](logs/t21.md) |
 
 ## 其它记录
 

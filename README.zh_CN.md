@@ -1,6 +1,6 @@
 <br>
 
-<h1 align = "center">Photon GAMS — fixed (t20) · 中文说明</h1>
+<h1 align = "center">Photon GAMS — fixed (t21) · 中文说明</h1>
 
 <p align = "center">基于 <a href="https://github.com/OUdefie17/Photon-GAMS">OUdefie17/Photon-GAMS</a> 的社区修复分支</p>
 
@@ -10,10 +10,11 @@ English: [README.md](README.md)
 
 这是 **社区修复分支（fork）**。上游
 [OUdefie17/Photon-GAMS](https://github.com/OUdefie17/Photon-GAMS) 最后一次推送停留在
-**2025-03-30**，本分支在其基础上继续维护，`main` 分支携带 **t20** 修复集：在 **t19** 的
-Voxy / LoD 支持之上增加了 t20 的作者署名。`t20` 相对 `t19` 共改了 **4 个着色器文件**（2 个
-配置 + 2 个语言文件，+21 / −21 行）；`t19` 相对 `t18` 共改了 38 个着色器文件（25 个修改、
-13 个新增，+709 / −197 行）。
+**2025-03-30**，本分支在其基础上继续维护，`main` 分支携带 **t21** 修复集：在 **t19** 的
+Voxy / LoD 支持、**t20** 的作者署名之上，增加了 **t21** 的 Create 6.0.8 交互显示修复。`t21`
+相对 `t20` 共改了 **7 个着色器文件**（4 个修改、3 个新增，+231 / −14 行）；`t20` 相对 `t19`
+改了 4 个着色器文件（2 个配置 + 2 个语言文件，+21 / −21 行）；`t19` 相对 `t18` 改了 38 个
+着色器文件（25 个修改、13 个新增，+709 / −197 行）。
 
 | 版本 | 内容 | 规模 |
 | --- | --- | --- |
@@ -23,10 +24,11 @@ Voxy / LoD 支持之上增加了 t20 的作者署名。`t20` 相对 `t19` 共改
 | `t18` | 开启 Distant Horizons 后水面不再抖动 | 1 文件，+7 / −1 |
 | `t19` | 移植 Photon 1.4 的 Voxy LoD 支持，并修复测试中发现的三个问题 | 38 文件，+709 / −197 |
 | `t20` | 光影设置菜单左上角显示 `Photon GAMS fix: by 6zero7`（保留原作者与上游贡献者）；记录 ForgeGGTU 兼容性 | 4 文件，+21 / −21 |
+| `t21` | Create 6.0.8 的选框、连接提示、粉尘与已录入建筑蓝图预览（在 deferred 之后绘制） | 7 文件，+231 / −14 |
 
-`shaders/` 目录是实测通过的 `t20` 构建。除 `README.md`、`README.zh_CN.md`、`CHANGELOG.md`、
+`shaders/` 目录是实测通过的 `t21` 构建。除 `README.md`、`README.zh_CN.md`、`CHANGELOG.md`、
 `docs/t*-code-changes.patch` 与 `docs/logs/` 这些文档文件外，仓库内容与实测通过的光影包
-**t20 逐字节一致**。
+**t21 逐字节一致**。
 
 * 逐文件改动记录：[CHANGELOG.md](CHANGELOG.md)
 * 开发日志：[docs/logs/](docs/logs/) · 版本总览：[docs/history-index.md](docs/history-index.md)
@@ -36,7 +38,31 @@ Voxy / LoD 支持之上增加了 t20 的作者署名。`t20` 相对 `t19` 共改
 * `t17` 相对 `t16`：[docs/t17-code-changes.patch](docs/t17-code-changes.patch)
 * `t18` 相对 `t17`：[docs/t18-code-changes.patch](docs/t18-code-changes.patch)
 * `t19` 相对 `t18`：[docs/t19-code-changes.patch](docs/t19-code-changes.patch)
-* `t20` 相对 `t19`（**就是本次更新**）：[docs/t20-code-changes.patch](docs/t20-code-changes.patch)
+* `t20` 相对 `t19`：[docs/t20-code-changes.patch](docs/t20-code-changes.patch)
+* `t21` 相对 `t20`（**就是本次更新**）：[docs/t21-code-changes.patch](docs/t21-code-changes.patch)
+
+## t21 改了什么（相对 t20）
+
+### Create 6.0.8 交互渲染
+
+Create 的 Ponder `Outliner`、连接提示和已录入建筑蓝图预览是在 Forge 的 `AFTER_PARTICLES` 阶段
+提交的，此时 Photon 的 deferred 已经结束。`t21` 把这些几何接到已有的 `colortex13` 半透明层，
+再由 `c1_blend_layers` 合成进画面：
+
+* `include/misc/create_outline.glsl` 根据全亮图集贴图像素识别 Ponder 选框和悬停图标（支持白色、
+  动态颜色和网络生成颜色）；`gbuffers_all_solid.fsh` 与 `gbuffers_all_translucent.fsh` 将其
+  写入 `colortex13`，普通实体和地形写零透明度以免覆盖已有层；
+* `include/misc/create_dust.glsl` 与物品映射 9901–9903 在粒子路径识别传送带、蛙港、信箱、
+  弹射器、连接器和对称之杖的粉尘；匹配的白色不透明粉尘使用当前硬件深度测试并写入预乘透明层；
+* `item.properties` 把 `create:schematic` 映射到 9904；`include/misc/create_schematic.glsl`
+  与地形/半透明程序按原贴图、生物群系染色和面明暗绘制建筑预览，透明度为原值的 82%，
+  保留深度测试且不添加预览折射。
+
+`shaders.properties` 为实体和地形程序增加额外的 `colortex13` 混合规则。识别属于启发式匹配
+（图集采样、顶点颜色/亮度与手持物品；着色器看不到 Create 的资源路径或 RenderType），其他模组
+使用相同贴图/颜色时可能被误命中；方块实体和 Flywheel 专用模型的预览可能缺失，额外输出也有
+带宽成本。细节见 [docs/logs/t21.md](docs/logs/t21.md)、三个 t21-test 日志和
+[回归清单 G1–G10](docs/logs/regression-checklist.md)。
 
 ## t20 改了什么（相对 t19）
 

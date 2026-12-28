@@ -128,6 +128,7 @@ uniform float time_midnight;
 
 #if defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT
 uniform vec4 entityColor;
+#include "/include/misc/create_outline.glsl"
 #endif
 
 // ------------
@@ -169,6 +170,14 @@ uniform vec4 entityColor;
 #include "/include/utility/encoding.glsl"
 #include "/include/utility/fast_math.glsl"
 #include "/include/utility/space_conversion.glsl"
+
+#ifdef PROGRAM_GBUFFERS_PARTICLES
+#include "/include/misc/create_dust.glsl"
+#endif
+
+#if defined MC_RENDER_STAGE_NONE && (defined PROGRAM_GBUFFERS_WATER || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT)
+#include "/include/misc/create_schematic.glsl"
+#endif
 
 #ifdef CLOUD_SHADOWS
 #include "/include/lighting/cloud_shadows.glsl"
@@ -370,6 +379,34 @@ void main() {
 	if (clamp01(coord) != coord) discard;
 #endif
 
+#if defined MC_RENDER_STAGE_NONE && (defined PROGRAM_GBUFFERS_WATER || defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT)
+	if (is_create_schematic(material_mask)) {
+		vec4 preview = texture(gtexture, uv, lod_bias) * tint;
+		if (preview.a < 0.01) discard;
+		fragment_color = create_schematic_color(preview, tbn[2]);
+#ifdef PROGRAM_GBUFFERS_WATER
+		refraction_data = vec4(0.0);
+#endif
+		return;
+	}
+#endif
+
+#ifdef PROGRAM_GBUFFERS_PARTICLES
+	// Mixed ordering draws opaque dust BEFORE Oculus copies depthtex1. Use
+	// the live hardware depth test on these quads, not the previous depth copy.
+	vec3 guide = create_dust_color(tint);
+	if (guide != vec3(0.0)) {
+		vec4 sprite = textureLod(gtexture, uv, 0.0);
+		if (min_of(sprite.rgb) > 0.99 && sprite.a > 0.99) {
+			// Keep the gaps in vanilla's dust sprites and their slight flicker.
+			float alpha = sprite.a * tint.a;
+			vec3 rgb = srgb_eotf_inv(mix(tint.rgb, guide, 0.75)) * rec709_to_working_color;
+			fragment_color = vec4(rgb * alpha, alpha);
+			return;
+		}
+	}
+#endif
+
 	// Space conversions
 
 	float depth0 = gl_FragCoord.z;
@@ -483,6 +520,14 @@ void main() {
 #endif
 
 #if defined PROGRAM_GBUFFERS_ENTITIES_TRANSLUCENT
+		// Ponder faces use this path when separate entity draws are enabled.
+		// The entity opacity slider must not erase a tool's selection.
+		if (is_create_outline(light_levels, material_mask)) {
+			if (fragment_color.a < 0.01) discard;
+			fragment_color = create_outline_color(fragment_color);
+			return;
+		}
+
 		// Lightning (old versions)
 		if (material_mask == 102) fragment_color = vec4(1.0);
 
